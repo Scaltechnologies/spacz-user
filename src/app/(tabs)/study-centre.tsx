@@ -1,5 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -22,13 +23,30 @@ const NEAR_ME = 'Near Me';
 const NEAR_ME_RADIUS_KM = 10;
 
 export default function StudyCentreScreen() {
-  const { getCurrentPosition, isLocating, locationError } = useLocation();
+  const { getCurrentPosition, isLocating, locationError, placeName } = useLocation();
   const locations = useStudyCentreLocations();
-  const { studyCentres, status, error, filters, setFilters, refresh } = useStudyCentres();
+  // Held until the first location attempt finishes, so the list opens on nearby halls.
+  const [locationChecked, setLocationChecked] = useState(false);
+  const { studyCentres, status, error, filters, setFilters, refresh } = useStudyCentres(undefined, locationChecked);
   const { programs } = usePrograms();
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const [myProgramIds, setMyProgramIds] = useState<number[]>([]);
   const selectedProgram = programs.find((program) => program.id === filters.programId);
+
+  useEffect(() => {
+    let cancelled = false;
+    getCurrentPosition().then((position) => {
+      if (cancelled) return;
+      if (position) {
+        setSelectedLocation(NEAR_ME);
+        setFilters((current) => ({ ...current, ...position, radiusKm: NEAR_ME_RADIUS_KM }));
+      }
+      setLocationChecked(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [getCurrentPosition, setFilters]);
 
   // The student's exams (chosen at registration) put matching halls first.
   useFocusEffect(
@@ -87,6 +105,14 @@ export default function StudyCentreScreen() {
           onSelect={handleLocation}
           leadingIcon="navigate-outline"
         />
+        {selectedLocation === NEAR_ME && !isLocating ? (
+          <View style={styles.locationRow}>
+            <Ionicons name="location-outline" size={16} color={Colors.primary} />
+            <Text style={styles.locationText}>
+              Within {NEAR_ME_RADIUS_KM} km of {placeName ?? 'your current location'}
+            </Text>
+          </View>
+        ) : null}
         {isLocating ? <Text style={styles.note}>Finding study centers near you…</Text> : null}
         {locationError ? <Text style={styles.note}>{locationError}</Text> : null}
 
@@ -103,7 +129,7 @@ export default function StudyCentreScreen() {
           </View>
         ) : null}
 
-        {status === 'loading' && <Loader />}
+        {(status === 'loading' || status === 'idle') && <Loader />}
         {status === 'error' && (
           <ErrorMessage message={error ?? 'Unable to load study centers. Please try again.'} onRetry={refresh} />
         )}
@@ -150,6 +176,16 @@ const styles = StyleSheet.create({
   },
   row: {
     gap: Spacing.sm,
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xxs,
+  },
+  locationText: {
+    ...Typography.captionBold,
+    color: Colors.text,
+    flexShrink: 1,
   },
   note: {
     ...Typography.caption,

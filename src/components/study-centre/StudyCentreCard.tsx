@@ -36,6 +36,9 @@ export function StudyCentreCard({ studyCentre, onPress, variant = 'grid' }: Stud
         <Text style={styles.location} numberOfLines={2}>
           {studyCentre.location}
         </Text>
+        {studyCentre.distanceKm != null ? (
+          <Text style={styles.location}>{studyCentre.distanceKm.toFixed(1)} km away</Text>
+        ) : null}
         <View style={styles.priceRow}>
           <Text style={styles.price}>{formatStudyCentrePrice(studyCentre)}</Text>
         </View>

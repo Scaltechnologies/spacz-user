@@ -121,6 +121,28 @@ export function useAuth() {
     [loginSuccess]
   );
 
+  /** Dev-only test login: registers a new account when a name is given, otherwise logs in. */
+  const testLogin = useCallback(
+    async (email: string, password: string, fullName?: string) => {
+      setIsSubmitting(true);
+      setError(null);
+      try {
+        let auth: AuthResponse;
+        if (fullName) {
+          const { firstName, lastName } = profileService.splitFullName(fullName);
+          auth = await authService.registerWithPassword(email, password, firstName, lastName);
+        } else {
+          auth = await authService.loginWithPassword(email, password);
+        }
+        const currentUser = await establishSession(auth);
+        await loginSuccess(currentUser, { accessToken: auth.accessToken, refreshToken: auth.refreshToken });
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [loginSuccess]
+  );
+
   const signOut = useCallback(async () => {
     const refreshToken = getSession()?.refreshToken;
     if (refreshToken) {
@@ -142,6 +164,7 @@ export function useAuth() {
     sendOtp,
     confirmOtp,
     completeRegistration,
+    testLogin,
     updateUser,
     signOut,
   };

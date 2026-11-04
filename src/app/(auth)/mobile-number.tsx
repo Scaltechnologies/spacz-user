@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AuthHeader } from '@/components/auth/AuthHeader';
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Colors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
+import { Typography } from '@/constants/typography';
 import { useAuth } from '@/hooks/useAuth';
 import { errorMessage } from '@/services/api';
 import { validateMobileNumber } from '@/utils/validation';
@@ -44,6 +45,11 @@ export default function MobileNumberScreen() {
           maxLength={10}
           error={error}
         />
+        {__DEV__ ? (
+          <Text style={styles.testLogin} onPress={() => router.push('/(auth)/test-login')}>
+            Use test login (dev only)
+          </Text>
+        ) : null}
       </View>
       <Button label="Get OTP" onPress={handleGetOtp} loading={isSubmitting} style={styles.button} />
     </SafeAreaView>
@@ -61,6 +67,10 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingTop: Spacing.xxl,
     gap: Spacing.md,
+  },
+  testLogin: {
+    ...Typography.captionBold,
+    color: Colors.primary,
   },
   button: {
     marginBottom: Spacing.xl,

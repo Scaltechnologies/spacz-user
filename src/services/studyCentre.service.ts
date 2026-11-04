@@ -21,6 +21,7 @@ interface StudyHallSummaryResponse {
   amenities: string[];
   programs: ProgramRef[];
   seatCount: number;
+  distanceKm: number | null;
 }
 
 interface StudyHallDetailResponse {
@@ -120,6 +121,7 @@ function fromSummary(hall: StudyHallSummaryResponse): StudyCentre {
     pricePerDay: Number(hall.pricePerDay),
     pricePerMonth: toNullableNumber(hall.pricePerMonth),
     totalSeats: hall.seatCount,
+    distanceKm: toNullableNumber(hall.distanceKm),
     slotsLeft: null,
     isOpen24x7: false,
     amenities: hall.amenities,
@@ -142,6 +144,7 @@ function fromDetail(hall: StudyHallDetailResponse, availability: AvailabilityRes
     pricePerDay: Number(hall.pricePerDay),
     pricePerMonth: toNullableNumber(hall.pricePerMonth),
     totalSeats: hall.totalSeats,
+    distanceKm: null,
     slotsLeft: availability ? availability.availableSeats : null,
     isOpen24x7: isOpen24x7(hall.operatingHours),
     amenities: hall.amenities.map((amenity) => amenity.name),
@@ -164,7 +167,11 @@ export async function getStudyCentres(filters?: StudyCentreFilters): Promise<Stu
       size: 100,
     },
   });
-  return page.content.map(fromSummary);
+  const centres = page.content.map(fromSummary);
+  // Nearby searches list the closest first, whatever order the page came back in.
+  return filters?.latitude != null
+    ? centres.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity))
+    : centres;
 }
 
 /** GET /api/studyhalls/{id} + GET /api/studyhalls/{id}/availability (today). */

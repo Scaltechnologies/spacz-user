@@ -7,7 +7,8 @@ import { Program, StudyCentre, StudyCentreFilters, StudyCentreLocation } from '@
 
 const SEARCH_DEBOUNCE_MS = 300;
 
-export function useStudyCentres(initialFilters?: StudyCentreFilters) {
+/** Pass enabled = false to hold the first request, e.g. until the user's location is known. */
+export function useStudyCentres(initialFilters?: StudyCentreFilters, enabled = true) {
   const [studyCentres, setStudyCentres] = useState<StudyCentre[]>([]);
   const [status, setStatus] = useState<AsyncStatus>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -15,6 +16,7 @@ export function useStudyCentres(initialFilters?: StudyCentreFilters) {
   const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) {
@@ -41,7 +43,7 @@ export function useStudyCentres(initialFilters?: StudyCentreFilters) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [filters, reloadToken]);
+  }, [filters, reloadToken, enabled]);
 
   const refresh = useCallback(() => setReloadToken((token) => token + 1), []);
 

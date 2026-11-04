@@ -21,6 +21,15 @@ function resolveApiBaseUrl(): string {
 export const Config = {
   apiBaseUrl: resolveApiBaseUrl(),
   otpResendSeconds: 30,
+  // Dev builds only: this number and code log in to a real backend test account from .env.local.
+  testLogin: __DEV__
+    ? {
+        phone: '9876543210',
+        otp: '123456',
+        email: process.env.EXPO_PUBLIC_TEST_LOGIN_EMAIL ?? '',
+        password: process.env.EXPO_PUBLIC_TEST_LOGIN_PASSWORD ?? '',
+      }
+    : null,
   currencySymbol: 'Rs.',
   supportEmail: 'support@spacz.com',
 } as const;

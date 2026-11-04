@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { ApiError, errorMessage } from '@/services/api';
 import * as notificationService from '@/services/notification.service';
 import { AsyncStatus } from '@/types/common';
 import { AppNotification, NotificationCategory } from '@/types/notification';
@@ -27,7 +28,11 @@ export function useNotifications(category?: NotificationCategory) {
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : 'Failed to load notifications');
+        setError(
+          err instanceof ApiError && err.status === 404
+            ? 'Notifications are not available yet. Please check back soon.'
+            : errorMessage(err, 'Failed to load notifications')
+        );
         setStatus('error');
       });
     return () => {

@@ -26,6 +26,8 @@ export interface StudyCentre {
   /** null = monthly bookings not offered */
   pricePerMonth: number | null;
   totalSeats: number;
+  /** Distance from the search centre (nearby searches only). */
+  distanceKm: number | null;
   /** Free seats today (detail only; null when unknown). */
   slotsLeft: number | null;
   isOpen24x7: boolean;
