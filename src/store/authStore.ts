@@ -1,11 +1,9 @@
-import { router } from 'expo-router';
 import { create } from 'zustand';
 
-import { setSessionExpiredHandler } from '@/services/api';
-import * as authService from '@/services/auth.service';
+import { ApiError, clearSession, loadSession, Session, setSession, setSessionExpiredHandler } from '@/services/api';
+import * as profileService from '@/services/profile.service';
 import { OtpRequestResult } from '@/types/auth';
 import { User } from '@/types/user';
-import { clearTokens, getToken } from '@/utils/storage';
 
 interface AuthState {
   isHydrated: boolean;
@@ -13,10 +11,14 @@ interface AuthState {
   token: string | null;
   user: User | null;
   pendingPhoneNumber: string | null;
+  /** Last OTP request result for the pending number (resend timer, dev code). */
   otpRequest: OtpRequestResult | null;
+  /** Verified code kept for the registration call (backend: "repeat verify with the same code"). */
+  pendingOtpCode: string | null;
   hydrate: () => Promise<void>;
-  setPendingOtp: (result: OtpRequestResult) => void;
-  loginSuccess: (user: User, token: string) => void;
+  setPendingPhoneNumber: (phoneNumber: string, otpRequest: OtpRequestResult) => void;
+  setPendingOtpCode: (code: string | null) => void;
+  loginSuccess: (user: User, session: Session) => Promise<void>;
   updateUser: (user: User) => void;
   logout: () => Promise<void>;
 }
@@ -28,41 +30,54 @@ export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   pendingPhoneNumber: null,
   otpRequest: null,
+  pendingOtpCode: null,
 
   hydrate: async () => {
-    const token = await getToken();
-    if (!token) {
+    const session = await loadSession();
+    if (!session) {
       set({ isHydrated: true, isAuthenticated: false, token: null });
       return;
     }
     try {
-      const user = await authService.getCurrentUser();
-      set({ isHydrated: true, isAuthenticated: true, token, user });
-    } catch {
-      // Offline at launch keeps the session, but a rejected refresh has already
-      // cleared the stored tokens and must not be turned back into a login.
-      const stillLoggedIn = Boolean(await getToken());
-      set({ isHydrated: true, isAuthenticated: stillLoggedIn, token: stillLoggedIn ? token : null });
+      const user = await profileService.getProfile();
+      set({ isHydrated: true, isAuthenticated: true, token: session.accessToken, user });
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        await clearSession();
+        set({ isHydrated: true, isAuthenticated: false, token: null, user: null });
+        return;
+      }
+      // Server unreachable: keep the session; screens surface their own errors.
+      set({ isHydrated: true, isAuthenticated: true, token: session.accessToken });
     }
   },
 
-  setPendingOtp: (result) => set({ pendingPhoneNumber: result.phoneNumber, otpRequest: result }),
+  setPendingPhoneNumber: (phoneNumber, otpRequest) =>
+    set({ pendingPhoneNumber: phoneNumber, otpRequest, pendingOtpCode: null }),
 
-  loginSuccess: (user, token) => {
-    set({ user, token, isAuthenticated: true, pendingPhoneNumber: null, otpRequest: null });
+  setPendingOtpCode: (code) => set({ pendingOtpCode: code }),
+
+  loginSuccess: async (user, session) => {
+    await setSession(session);
+    set({
+      user,
+      token: session.accessToken,
+      isAuthenticated: true,
+      pendingPhoneNumber: null,
+      otpRequest: null,
+      pendingOtpCode: null,
+    });
   },
 
   updateUser: (user) => set({ user }),
 
   logout: async () => {
-    await clearTokens();
+    await clearSession();
     set({ user: null, token: null, isAuthenticated: false });
   },
 }));
 
+// Refresh token rejected by auth-service → drop local auth state.
 setSessionExpiredHandler(() => {
-  const { isHydrated, logout } = useAuthStore.getState();
-  logout();
-  // Before hydration the navigator isn't mounted yet; app/index.tsx redirects instead.
-  if (isHydrated) router.replace('/(auth)/intro');
+  useAuthStore.setState({ user: null, token: null, isAuthenticated: false });
 });

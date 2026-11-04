@@ -1,113 +1,75 @@
-import { ASPIRING_PROGRAM_CODES, categoriesForProgramCodes } from '@/constants/programs';
-import { isMockSession, mockDelay, nullIfNotFound, request } from '@/services/api';
-import { mockUser } from '@/services/mock/user.mock';
-import { AspiringCategory } from '@/types/common';
-import { User } from '@/types/user';
+import { request } from '@/services/api';
+import { PageResponse } from '@/types/common';
+import {
+  FeedbackItem,
+  UpdateUserProfileRequest,
+  User,
+  UserProfile,
+  UserProfilePatch,
+  UserProgram,
+} from '@/types/user';
 
-interface AccountResponse {
-  id: number;
-  email: string | null;
-  phone: string | null;
-}
-
-interface UserProfileResponse {
-  firstName: string | null;
-  lastName: string | null;
-  email: string | null;
-  phone: string | null;
-  profileImageUrl: string | null;
-  dateOfBirth: string | null;
-  city: string | null;
-  state: string | null;
-  bio: string | null;
-  educationLevel: string | null;
-  preferredCity: string | null;
-  preferredStudySlot: string | null;
-  dailyStudyHoursGoal: number | null;
-}
-
-interface UserProgramResponse {
-  programCode: string;
-}
-
-interface ProgramResponse {
-  id: number;
-  code: string;
-}
-
-let mockProfile: User = { ...mockUser };
-
-export function splitFullName(fullName: string): { firstName: string; lastName?: string } {
-  const [firstName, ...rest] = fullName.trim().split(/\s+/);
-  return rest.length ? { firstName, lastName: rest.join(' ') } : { firstName };
-}
-
-export async function getProfile(): Promise<User> {
-  if (await isMockSession()) return mockDelay({ ...mockProfile });
-
-  const [account, profile, programs] = await Promise.all([
-    request<AccountResponse>('/api/auth/me'),
-    nullIfNotFound(request<UserProfileResponse>('/api/users/me')),
-    nullIfNotFound(request<UserProgramResponse[]>('/api/users/me/programs')),
-  ]);
-
+export function toUser(profile: UserProfile): User {
   return {
-    id: String(account.id),
-    fullName: [profile?.firstName, profile?.lastName].filter(Boolean).join(' '),
-    phoneNumber: profile?.phone ?? account.phone ?? '',
-    email: account.email ?? profile?.email ?? null,
-    dateOfBirth: profile?.dateOfBirth ?? null,
-    // The backend has no emergency contact or street address fields yet.
-    emergencyContact: null,
-    address: null,
-    avatarUrl: profile?.profileImageUrl ?? null,
-    aspiringFor: categoriesForProgramCodes((programs ?? []).map((item) => item.programCode)),
+    id: String(profile.userId),
+    fullName: [profile.firstName, profile.lastName].filter(Boolean).join(' '),
+    phoneNumber: profile.phone,
+    email: profile.email,
+    dateOfBirth: profile.dateOfBirth,
+    city: profile.city,
+    state: profile.state,
+    avatarUrl: profile.profileImageUrl,
     isRegistered: true,
+    profile,
   };
 }
 
-export async function updateProfile(patch: Partial<User>): Promise<User> {
-  if (await isMockSession()) {
-    mockProfile = { ...mockProfile, ...patch };
-    return mockDelay({ ...mockProfile });
-  }
-
-  // PUT replaces every editable field, so start from the saved profile to avoid wiping the rest.
-  const current = await request<UserProfileResponse>('/api/users/me');
-  const name = patch.fullName ? splitFullName(patch.fullName) : null;
-
-  await request<UserProfileResponse>('/api/users/me', {
-    method: 'PUT',
-    body: JSON.stringify({
-      firstName: name?.firstName ?? current.firstName,
-      lastName: name ? (name.lastName ?? null) : current.lastName,
-      phone: patch.phoneNumber ?? current.phone,
-      profileImageUrl: patch.avatarUrl ?? current.profileImageUrl,
-      dateOfBirth: patch.dateOfBirth ?? current.dateOfBirth,
-      city: current.city,
-      state: current.state,
-      bio: current.bio,
-      educationLevel: current.educationLevel,
-      preferredCity: current.preferredCity,
-      preferredStudySlot: current.preferredStudySlot,
-      dailyStudyHoursGoal: current.dailyStudyHoursGoal,
-    }),
-  });
-
-  return getProfile();
+export function splitFullName(fullName: string): { firstName: string; lastName: string | null } {
+  const [firstName, ...rest] = fullName.trim().split(/\s+/);
+  return { firstName: firstName ?? '', lastName: rest.length ? rest.join(' ') : null };
 }
 
-export async function addAspiringPrograms(categories: AspiringCategory[]): Promise<void> {
-  if (categories.length === 0) return;
-  const programs = await request<ProgramResponse[]>('/api/programs');
-  for (const category of categories) {
-    const program = programs.find((item) => item.code === ASPIRING_PROGRAM_CODES[category][0]);
-    if (!program) continue;
-    await request('/api/users/me/programs', {
-      method: 'POST',
-      body: JSON.stringify({ programId: program.id }),
-    });
-  }
+function emptyToNull(value: string | undefined | null): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
+function toUpdateRequest(profile: UserProfile): UpdateUserProfileRequest {
+  const { id, userId, email, createdAt, updatedAt, ...editable } = profile;
+  return editable;
+}
+
+/** GET /api/users/me */
+export async function getProfile(): Promise<User> {
+  return toUser(await request<UserProfile>('/api/users/me'));
+}
+
+/** PUT /api/users/me — the backend expects a full replacement, so unchanged fields are sent back as-is. */
+async function saveProfile(next: UpdateUserProfileRequest): Promise<User> {
+  return toUser(await request<UserProfile>('/api/users/me', { method: 'PUT', body: next }));
+}
+
+export async function updateProfile(current: UserProfile, patch: UserProfilePatch): Promise<User> {
+  const next = toUpdateRequest(current);
+  if (patch.fullName !== undefined) Object.assign(next, splitFullName(patch.fullName));
+  if (patch.phoneNumber !== undefined) next.phone = emptyToNull(patch.phoneNumber);
+  if (patch.city !== undefined) next.city = emptyToNull(patch.city);
+  if (patch.state !== undefined) next.state = emptyToNull(patch.state);
+  return saveProfile(next);
+}
+
+export async function setDateOfBirth(current: UserProfile, dateOfBirth: string): Promise<User> {
+  return saveProfile({ ...toUpdateRequest(current), dateOfBirth });
+}
+
+/** POST /api/users/me/programs — an exam/course the student is preparing for. */
+export async function addProgram(programId: number): Promise<void> {
+  await request('/api/users/me/programs', { method: 'POST', body: { programId } });
+}
+
+/** GET /api/users/me/programs — exams the student is preparing for (chosen at registration). */
+export async function getMyPrograms(): Promise<UserProgram[]> {
+  return request<UserProgram[]>('/api/users/me/programs');
 }
 
 export interface FeedbackInput {
@@ -115,7 +77,16 @@ export interface FeedbackInput {
   message: string;
 }
 
-// No feedback route on the backend yet.
-export async function submitFeedback(input: FeedbackInput): Promise<{ submitted: true }> {
-  return mockDelay({ submitted: true }, 600);
+/** POST /api/users/me/feedback — an identical re-submit within a minute is absorbed by the backend. */
+export async function submitFeedback(input: FeedbackInput): Promise<FeedbackItem> {
+  return request<FeedbackItem>('/api/users/me/feedback', {
+    method: 'POST',
+    body: { rating: input.rating, comment: input.message.trim() || undefined },
+  });
+}
+
+/** GET /api/users/me/feedback */
+export async function getMyFeedback(): Promise<FeedbackItem[]> {
+  const page = await request<PageResponse<FeedbackItem>>('/api/users/me/feedback', { query: { size: 20 } });
+  return page.content;
 }

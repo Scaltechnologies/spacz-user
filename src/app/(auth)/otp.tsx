@@ -11,6 +11,7 @@ import { Config } from '@/constants/config';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useAuth } from '@/hooks/useAuth';
+import { errorMessage } from '@/services/api';
 import { maskPhoneNumber } from '@/utils/formatting';
 import { validateOtp } from '@/utils/validation';
 
@@ -60,7 +61,7 @@ export default function OtpScreen() {
       // Surface the actual failure reason (e.g. a genuinely wrong code vs. a
       // missing pending phone number) instead of always showing the same
       // generic text regardless of cause.
-      setError(err instanceof Error ? err.message : 'Invalid OTP. Please try again.');
+      setError(errorMessage(err, 'Invalid OTP. Please try again.'));
     }
   }
 
@@ -71,7 +72,7 @@ export default function OtpScreen() {
       const result = await sendOtp(pendingPhoneNumber);
       setSecondsLeft(result.resendAfterSeconds);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not resend OTP. Please try again.');
+      setError(errorMessage(err, 'Could not resend OTP'));
     }
   }
 
@@ -98,7 +99,7 @@ export default function OtpScreen() {
           </Text>
         )}
 
-        {__DEV__ && otpRequest?.devCode ? <Text style={styles.devHint}>Dev OTP: {otpRequest.devCode}</Text> : null}
+        {otpRequest?.devCode ? <Text style={styles.devHint}>Dev OTP: {otpRequest.devCode}</Text> : null}
       </View>
       <Button label="Login" onPress={handleLogin} loading={isSubmitting} style={styles.button} />
     </SafeAreaView>
