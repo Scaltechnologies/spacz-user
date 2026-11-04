@@ -1,12 +1,8 @@
-/** admin-service NotificationResponse.type */
-export type NotificationCategory = 'OFFER' | 'UPDATE';
-
+/** One entry of the student's activity history (user-service ActivityResponse). */
 export interface AppNotification {
   id: string;
-  category: NotificationCategory;
   title: string;
   message: string | null;
   postedOn: string;
-  /** OFFER only */
   validTill: string | null;
 }

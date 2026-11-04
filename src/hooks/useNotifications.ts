@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { ApiError, errorMessage } from '@/services/api';
+import { errorMessage } from '@/services/api';
 import * as notificationService from '@/services/notification.service';
 import { AsyncStatus } from '@/types/common';
-import { AppNotification, NotificationCategory } from '@/types/notification';
+import { AppNotification } from '@/types/notification';
 
-export function useNotifications(category?: NotificationCategory) {
+export function useNotifications() {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [status, setStatus] = useState<AsyncStatus>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +20,7 @@ export function useNotifications(category?: NotificationCategory) {
       }
     });
     notificationService
-      .getNotifications(category)
+      .getNotifications()
       .then((results) => {
         if (cancelled) return;
         setNotifications(results);
@@ -28,17 +28,13 @@ export function useNotifications(category?: NotificationCategory) {
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(
-          err instanceof ApiError && err.status === 404
-            ? 'Notifications are not available yet. Please check back soon.'
-            : errorMessage(err, 'Failed to load notifications')
-        );
+        setError(errorMessage(err, 'Failed to load notifications'));
         setStatus('error');
       });
     return () => {
       cancelled = true;
     };
-  }, [category, reloadToken]);
+  }, [reloadToken]);
 
   const refresh = useCallback(() => setReloadToken((token) => token + 1), []);
 

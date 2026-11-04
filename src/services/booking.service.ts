@@ -1,3 +1,4 @@
+import { Config } from '@/constants/config';
 import { request } from '@/services/api';
 import {
   Booking,
@@ -72,23 +73,6 @@ function toBooking(booking: BookingResponse): Booking {
   };
 }
 
-/**
- * POST /api/bookings/quote — validates the seat/dates and returns the price exactly as the backend
- * will charge it (base, best live offer discount, platform charges, taxes, total).
- */
-export async function getQuote(input: CreateBookingRequest): Promise<BookingQuote> {
-  const quote = await request<BookingQuote>('/api/bookings/quote', { method: 'POST', body: input });
-  return {
-    ...quote,
-    unitPrice: money(quote.unitPrice),
-    baseAmount: money(quote.baseAmount),
-    discountAmount: money(quote.discountAmount),
-    platformCharges: money(quote.platformCharges),
-    taxes: money(quote.taxes),
-    totalPrice: money(quote.totalPrice),
-  };
-}
-
 /** POST /api/bookings — holds one seat (status PENDING until confirmed). */
 export async function createBooking(input: CreateBookingRequest): Promise<Booking> {
   return toBooking(await request<BookingResponse>('/api/bookings', { method: 'POST', body: input }));
@@ -109,6 +93,9 @@ export async function getBookingById(id: string): Promise<Booking> {
 
 /** POST /api/bookings/{id}/confirm — the backend's post-payment confirmation step. */
 export async function confirmBooking(id: string): Promise<Booking> {
+  if (!Config.features.payments) {
+    throw new Error(`Online payment is not available yet. Please contact ${Config.supportEmail} to complete this booking.`);
+  }
   return toBooking(await request<BookingResponse>(`/api/bookings/${id}/confirm`, { method: 'POST' }));
 }
 
@@ -143,6 +130,35 @@ type PricedSeat = Pick<Seat, 'pricePerDay' | 'pricePerMonth'>;
  */
 export function planForSeat(seat: PricedSeat, duration: DurationOption): BookingPlan {
   return duration === 30 && seat.pricePerMonth != null ? 'MONTHLY' : 'DAILY';
+}
+
+/**
+ * Price shown before booking, from the seat's own prices. The API has no quote route, so the
+ * total the server returns when the booking is created is the one that counts.
+ */
+export function estimateQuote(
+  seat: PricedSeat & { label: string },
+  duration: DurationOption,
+  period: BookingPeriod
+): BookingQuote {
+  const plan = planForSeat(seat, duration);
+  const units = plan === 'MONTHLY' ? 1 : period.days;
+  const unitPrice = plan === 'MONTHLY' ? money(seat.pricePerMonth) : seat.pricePerDay;
+  const baseAmount = unitPrice * units;
+  return {
+    seatNumber: seat.label,
+    plan,
+    startDate: period.startDate,
+    endDate: period.endDate,
+    units,
+    unitPrice,
+    baseAmount,
+    discountAmount: 0,
+    offerTitle: null,
+    platformCharges: 0,
+    taxes: 0,
+    totalPrice: baseAmount,
+  };
 }
 
 export function buildBookingRequest(

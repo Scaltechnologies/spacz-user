@@ -1,5 +1,4 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ScreenContainer } from '@/components/common/ScreenContainer';
@@ -9,36 +8,20 @@ import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { Loader } from '@/components/ui/Loader';
 import { Spacing } from '@/constants/spacing';
 import { useCreateBooking } from '@/hooks/useBooking';
-import { errorMessage } from '@/services/api';
 import * as bookingService from '@/services/booking.service';
 import { useBookingStore } from '@/store/bookingStore';
-import { BookingQuote } from '@/types/booking';
 
 export default function PriceBreakupScreen() {
-  const studyCentreId = useBookingStore((state) => state.studyCentreId);
   const selectedSeats = useBookingStore((state) => state.selectedSeats);
   const validFrom = useBookingStore((state) => state.validFrom);
   const durationDays = useBookingStore((state) => state.durationDays);
-  const [quote, setQuote] = useState<BookingQuote | null>(null);
-  const [quoteError, setQuoteError] = useState<string | null>(null);
   const { submit, isSubmitting, error: submitError } = useCreateBooking();
 
-  // The price is computed by the backend (same rules as the booking itself); nothing is priced here.
-  const loadQuote = useCallback(() => {
-    const seat = selectedSeats[0];
-    if (!studyCentreId || !validFrom || !seat) return;
-    setQuote(null);
-    setQuoteError(null);
-    const period = bookingService.getBookingPeriod(validFrom, durationDays);
-    bookingService
-      .getQuote(bookingService.buildBookingRequest(studyCentreId, seat, durationDays, period))
-      .then(setQuote)
-      .catch((err) => setQuoteError(errorMessage(err, 'Unable to calculate the price. Please try again.')));
-  }, [studyCentreId, selectedSeats, validFrom, durationDays]);
-
-  useEffect(() => {
-    Promise.resolve().then(loadQuote);
-  }, [loadQuote]);
+  const seat = selectedSeats[0];
+  const quote =
+    seat && validFrom
+      ? bookingService.estimateQuote(seat, durationDays, bookingService.getBookingPeriod(validFrom, durationDays))
+      : null;
 
   async function handleBookNow() {
     const bookings = await submit();
@@ -50,7 +33,6 @@ export default function PriceBreakupScreen() {
     }
   }
 
-  if (quoteError) return <ErrorMessage message={quoteError} onRetry={loadQuote} />;
   if (!quote) return <Loader fullScreen />;
 
   return (

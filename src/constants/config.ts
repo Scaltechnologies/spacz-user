@@ -21,6 +21,14 @@ function resolveApiBaseUrl(): string {
 export const Config = {
   apiBaseUrl: resolveApiBaseUrl(),
   otpResendSeconds: 30,
+  // Off until production has the routes. Turn payments on only once a real payment provider
+  // runs before POST /api/bookings/{id}/confirm, or students would get confirmed seats for free.
+  features: {
+    offers: false,
+    documents: false,
+    feedback: false,
+    payments: false,
+  },
   // Dev builds only: this number and code log in to a real backend test account from .env.local.
   testLogin: __DEV__
     ? {

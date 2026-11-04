@@ -6,6 +6,7 @@ import { ProfileHeader } from '@/components/profile/ProfileHeader';
 import { ProfileMenuItem } from '@/components/profile/ProfileMenuItem';
 import { Divider } from '@/components/ui/Divider';
 import { Colors } from '@/constants/colors';
+import { Config } from '@/constants/config';
 import { Spacing } from '@/constants/spacing';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -26,10 +27,14 @@ export default function ProfileScreen() {
         <View style={styles.menu}>
           <ProfileMenuItem icon="person-outline" label="Personal Information" onPress={() => router.push('/profile/personal')} />
           <ProfileMenuItem icon="calendar-outline" label="My Bookings" onPress={() => router.push('/bookings')} />
-          <ProfileMenuItem icon="document-text-outline" label="My Documents" onPress={() => router.push('/profile/documents')} />
+          {Config.features.documents ? (
+            <ProfileMenuItem icon="document-text-outline" label="My Documents" onPress={() => router.push('/profile/documents')} />
+          ) : null}
           <ProfileMenuItem icon="notifications-outline" label="Notifications" onPress={() => router.push('/profile/notifications')} />
           <ProfileMenuItem icon="help-circle-outline" label="Visit Help Center" onPress={() => router.push('/profile/help-center')} />
-          <ProfileMenuItem icon="chatbubble-ellipses-outline" label="Give us feedback" onPress={() => router.push('/profile/feedback')} />
+          {Config.features.feedback ? (
+            <ProfileMenuItem icon="chatbubble-ellipses-outline" label="Give us feedback" onPress={() => router.push('/profile/feedback')} />
+          ) : null}
           <ProfileMenuItem icon="document-outline" label="Terms and Conditions" onPress={() => router.push('/profile/terms')} />
           <ProfileMenuItem icon="shield-checkmark-outline" label="Privacy Policy" onPress={() => router.push('/profile/privacy')} />
         </View>

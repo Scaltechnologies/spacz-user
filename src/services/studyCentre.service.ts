@@ -1,5 +1,5 @@
 import { request } from '@/services/api';
-import { LayoutBlock, LayoutCell, LayoutCellType, LayoutFixture } from '@/types/booking';
+import { LayoutBlock, LayoutCell } from '@/types/booking';
 import { PageResponse } from '@/types/common';
 import { Program, StudyCentre, StudyCentreFilters, StudyCentreLocation } from '@/types/studyCentre';
 
@@ -47,39 +47,26 @@ interface AvailabilityResponse {
   availableSeats: number;
 }
 
-/** studyhall-service LayoutCellResponse — seat fields only on SEAT cells. */
-interface LayoutCellResponse {
+/** studyhall-service SeatResponse */
+interface SeatResponse {
+  id: number;
+  seatNumber: string;
   row: number;
   column: number;
-  type: LayoutCellType;
-  label?: string;
-  seatId?: number;
-  seatNumber?: string;
-  status?: 'AVAILABLE' | 'RESERVED' | 'MAINTENANCE' | 'INACTIVE';
+  status: 'AVAILABLE' | 'RESERVED' | 'MAINTENANCE' | 'INACTIVE';
   available?: boolean;
-  pricePerDay?: number;
-  pricePerMonth?: number | null;
+  pricePerDay: number;
+  pricePerMonth: number | null;
 }
 
-/** studyhall-service FixtureResponse — an edge/centre fixture (AC), never a cell. */
-interface FixtureResponse {
-  id?: number;
-  type: 'AC';
-  position: LayoutFixture['position'];
-  offset?: number | null;
-  direction?: LayoutFixture['direction'];
-  label?: string | null;
-}
-
-/** studyhall-service HallLayoutResponse (GET /api/studyhalls/{id}/layout). */
-interface HallLayoutResponse {
-  floors: {
-    name: string | null;
-    blocks: {
-      id: number;
-      name: string;
-      layout: { rows: number; columns: number; cells: LayoutCellResponse[]; fixtures?: FixtureResponse[] } | null;
-    }[];
+/** studyhall-service SeatMapResponse (GET /api/studyhalls/{id}/seats). */
+interface SeatMapResponse {
+  blocks: {
+    id: number;
+    name: string;
+    totalRows: number;
+    totalColumns: number;
+    seats: SeatResponse[];
   }[];
 }
 
@@ -184,53 +171,42 @@ export async function getStudyCentreById(id: string): Promise<StudyCentre> {
 }
 
 /**
- * GET /api/studyhalls/{id}/layout?startDate=&endDate= — the vendor's exact grid per block
- * (seats, gaps, walkways, entrances). Seat availability for the dates is computed by the server;
- * a seat is selectable only when its status is AVAILABLE and `available` is true.
+ * GET /api/studyhalls/{id}/seats?startDate=&endDate= — each block is a totalRows × totalColumns grid
+ * with seats at their row and column; empty positions are aisles. Availability for the dates is
+ * computed by the server; a seat is selectable only when its status is AVAILABLE and `available` is true.
  */
 export async function getSeatLayout(studyCentreId: string, startDate: string, endDate: string): Promise<LayoutBlock[]> {
-  const layout = await request<HallLayoutResponse>(`/api/studyhalls/${studyCentreId}/layout`, {
+  const seatMap = await request<SeatMapResponse>(`/api/studyhalls/${studyCentreId}/seats`, {
     auth: false,
     query: { startDate, endDate },
   });
-  return layout.floors.flatMap((floor) =>
-    floor.blocks
-      .filter((block) => block.layout && block.layout.rows > 0 && block.layout.columns > 0)
-      .map<LayoutBlock>((block) => ({
-        id: String(block.id),
-        name: block.name,
-        floorName: floor.name,
-        rows: block.layout!.rows,
-        columns: block.layout!.columns,
-        fixtures: (block.layout!.fixtures ?? []).map<LayoutFixture>((fixture) => ({
-          type: fixture.type,
-          position: fixture.position,
-          offset: fixture.offset ?? null,
-          direction: fixture.direction ?? null,
-          label: fixture.label ?? null,
-        })),
-        cells: block.layout!.cells.map<LayoutCell>((cell) => ({
-          row: cell.row,
-          column: cell.column,
-          type: cell.type,
-          label: cell.label ?? null,
-          seat:
-            cell.type === 'SEAT' && cell.seatId != null
-              ? {
-                  id: String(cell.seatId),
-                  label: cell.seatNumber ?? '',
-                  row: cell.row,
-                  column: cell.column,
-                  blockId: String(block.id),
-                  blockName: block.name,
-                  status: cell.status === 'AVAILABLE' && cell.available === true ? 'AVAILABLE' : 'OCCUPIED',
-                  pricePerDay: Number(cell.pricePerDay ?? 0),
-                  pricePerMonth: toNullableNumber(cell.pricePerMonth),
-                }
-              : null,
-        })),
-      }))
-  );
+  return seatMap.blocks
+    .filter((block) => block.totalRows > 0 && block.totalColumns > 0)
+    .map<LayoutBlock>((block) => ({
+      id: String(block.id),
+      name: block.name,
+      floorName: null,
+      rows: block.totalRows,
+      columns: block.totalColumns,
+      fixtures: [],
+      cells: block.seats.map<LayoutCell>((seat) => ({
+        row: seat.row,
+        column: seat.column,
+        type: 'SEAT',
+        label: null,
+        seat: {
+          id: String(seat.id),
+          label: seat.seatNumber,
+          row: seat.row,
+          column: seat.column,
+          blockId: String(block.id),
+          blockName: block.name,
+          status: seat.status === 'AVAILABLE' && seat.available === true ? 'AVAILABLE' : 'OCCUPIED',
+          pricePerDay: Number(seat.pricePerDay),
+          pricePerMonth: toNullableNumber(seat.pricePerMonth),
+        },
+      })),
+    }));
 }
 
 /** GET /api/programs (public) — exams/courses. */
@@ -238,7 +214,17 @@ export async function getPrograms(): Promise<Program[]> {
   return request<Program[]>('/api/programs', { auth: false });
 }
 
-/** GET /api/studyhalls/locations (public) — cities that have live study halls. */
+/** Cities that have live study halls, worked out from GET /api/studyhalls (public). */
 export async function getLocations(): Promise<StudyCentreLocation[]> {
-  return request<StudyCentreLocation[]>('/api/studyhalls/locations', { auth: false });
+  const page = await request<PageResponse<StudyHallSummaryResponse>>('/api/studyhalls', {
+    auth: false,
+    query: { size: 100 },
+  });
+  const byCity = new Map<string, StudyCentreLocation>();
+  for (const hall of page.content) {
+    if (!hall.city) continue;
+    const location = byCity.get(hall.city) ?? { city: hall.city, state: hall.state, hallCount: 0 };
+    byCity.set(hall.city, { ...location, hallCount: location.hallCount + 1 });
+  }
+  return [...byCity.values()].sort((a, b) => b.hallCount - a.hallCount);
 }

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ScreenContainer } from '@/components/common/ScreenContainer';
 import { PaymentStatusBadge } from '@/components/booking/PaymentStatusBadge';
@@ -17,7 +17,7 @@ import { Typography } from '@/constants/typography';
 import { errorMessage } from '@/services/api';
 import * as bookingService from '@/services/booking.service';
 import { Booking } from '@/types/booking';
-import { formatDate } from '@/utils/date';
+import { formatDate, todayIso } from '@/utils/date';
 import { formatCurrency } from '@/utils/formatting';
 
 export default function BookingDetailsScreen() {
@@ -26,6 +26,7 @@ export default function BookingDetailsScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
   const [isPaying, setIsPaying] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -54,8 +55,33 @@ export default function BookingDetailsScreen() {
     }
   }
 
+  function handleCancel() {
+    Alert.alert('Cancel booking?', 'This will release your seat.', [
+      { text: 'Keep booking', style: 'cancel' },
+      {
+        text: 'Cancel booking',
+        style: 'destructive',
+        onPress: async () => {
+          if (!booking) return;
+          setIsCancelling(true);
+          setPayError(null);
+          try {
+            setBooking(await bookingService.cancelBooking(booking.id));
+          } catch (err) {
+            setPayError(errorMessage(err, 'Could not cancel booking'));
+          } finally {
+            setIsCancelling(false);
+          }
+        },
+      },
+    ]);
+  }
+
   if (loadError) return <ErrorMessage message={loadError} onRetry={load} />;
   if (!booking) return <Loader fullScreen />;
+
+  // The API cancels PENDING bookings, and CONFIRMED ones before their start date.
+  const canCancel = booking.status === 'PENDING' || (booking.status === 'CONFIRMED' && booking.validFrom > todayIso());
 
   return (
     <ScreenContainer title="Booking Details" showBackButton>
@@ -107,6 +133,15 @@ export default function BookingDetailsScreen() {
 
         {booking.status === 'PENDING' ? (
           <Button label="Pay Now" onPress={handlePayNow} loading={isPaying} style={styles.payButton} />
+        ) : null}
+        {canCancel ? (
+          <Button
+            label="Cancel Booking"
+            variant="outline"
+            onPress={handleCancel}
+            loading={isCancelling}
+            style={styles.payButton}
+          />
         ) : null}
         {payError ? <Text style={styles.payError}>{payError}</Text> : null}
 

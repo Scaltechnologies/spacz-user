@@ -110,7 +110,7 @@ export interface CreateBookingRequest {
   programId?: number;
 }
 
-/** studyhall-service BookingQuoteResponse (POST /api/bookings/quote). */
+/** Price breakdown shown before booking (see bookingService.estimateQuote). */
 export interface BookingQuote {
   seatNumber: string;
   plan: BookingPlan;

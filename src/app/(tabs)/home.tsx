@@ -9,16 +9,43 @@ import { HomeServiceCard } from '@/components/home/HomeServiceCard';
 import { formatOfferDiscount } from '@/components/home/OfferCard';
 import { SectionTitle } from '@/components/common/SectionTitle';
 import { Colors } from '@/constants/colors';
+import { Config } from '@/constants/config';
 import { Spacing } from '@/constants/spacing';
 import { useOffers } from '@/hooks/useOffers';
 import * as profileService from '@/services/profile.service';
 import { useAuthStore } from '@/store/authStore';
 
+function OffersSection() {
+  const { offers, status: offersStatus, refresh: refreshOffers } = useOffers();
+
+  useFocusEffect(refreshOffers);
+
+  const topOffer = offers[0];
+  const bannerDescription =
+    offersStatus === 'loading' || offersStatus === 'idle'
+      ? 'Loading offers…'
+      : offersStatus === 'error'
+        ? 'Unable to load offers. Tap to retry.'
+        : topOffer
+          ? `${topOffer.title} · ${formatOfferDiscount(topOffer)}${offers.length > 1 ? ` · +${offers.length - 1} more` : ''}`
+          : 'No offers available right now';
+
+  return (
+    <>
+      <SectionTitle title="Exclusively for you" />
+      <ExclusiveBanner
+        title="Exclusive Offers"
+        description={bannerDescription}
+        onPress={() => (offersStatus === 'error' ? refreshOffers() : router.push('/offers'))}
+      />
+    </>
+  );
+}
+
 export default function HomeScreen() {
   const user = useAuthStore((state) => state.user);
   const updateUser = useAuthStore((state) => state.updateUser);
   const [aspirations, setAspirations] = useState<string[]>([]);
-  const { offers, status: offersStatus, refresh: refreshOffers } = useOffers();
 
   // Name and exams always come from the signed-in user's backend profile.
   useFocusEffect(
@@ -32,22 +59,11 @@ export default function HomeScreen() {
         .getMyPrograms()
         .then((programs) => !cancelled && setAspirations(programs.map((program) => program.programName)))
         .catch(() => undefined);
-      refreshOffers();
       return () => {
         cancelled = true;
       };
-    }, [updateUser, refreshOffers])
+    }, [updateUser])
   );
-
-  const topOffer = offers[0];
-  const bannerDescription =
-    offersStatus === 'loading' || offersStatus === 'idle'
-      ? 'Loading offers…'
-      : offersStatus === 'error'
-        ? 'Unable to load offers. Tap to retry.'
-        : topOffer
-          ? `${topOffer.title} · ${formatOfferDiscount(topOffer)}${offers.length > 1 ? ` · +${offers.length - 1} more` : ''}`
-          : 'No offers available right now';
 
   return (
     <SafeAreaView style={styles.container}>
@@ -61,12 +77,7 @@ export default function HomeScreen() {
           onPress={() => router.push('/(tabs)/study-centre')}
         />
 
-        <SectionTitle title="Exclusively for you" />
-        <ExclusiveBanner
-          title="Exclusive Offers"
-          description={bannerDescription}
-          onPress={() => (offersStatus === 'error' ? refreshOffers() : router.push('/offers'))}
-        />
+        {Config.features.offers ? <OffersSection /> : null}
       </ScrollView>
     </SafeAreaView>
   );

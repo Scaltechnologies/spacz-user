@@ -1,25 +1,28 @@
 import { request } from '@/services/api';
-import { AppNotification, NotificationCategory } from '@/types/notification';
+import { PageResponse } from '@/types/common';
+import { AppNotification } from '@/types/notification';
 
-interface NotificationResponse {
+interface ActivityResponse {
   id: number;
-  type: NotificationCategory;
-  title: string;
+  type: string;
   description: string | null;
-  startAt: string | null;
-  endAt: string | null;
   createdAt: string;
 }
 
-/** GET /api/notifications?type= — OFFER = live admin offers, UPDATE = published admin updates. */
-export async function getNotifications(category?: NotificationCategory): Promise<AppNotification[]> {
-  const items = await request<NotificationResponse[]>('/api/notifications', { query: { type: category } });
-  return items.map((item) => ({
-    id: `${item.type}-${item.id}`,
-    category: item.type,
-    title: item.title,
+/** "BOOKING_CONFIRMED" -> "Booking confirmed" */
+function titleForType(type: string): string {
+  const words = type.replace(/_/g, ' ').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** GET /api/users/me/activity — the student's history, newest first. */
+export async function getNotifications(): Promise<AppNotification[]> {
+  const page = await request<PageResponse<ActivityResponse>>('/api/users/me/activity', { query: { size: 50 } });
+  return page.content.map((item) => ({
+    id: String(item.id),
+    title: titleForType(item.type),
     message: item.description,
     postedOn: item.createdAt,
-    validTill: item.endAt,
+    validTill: null,
   }));
 }
