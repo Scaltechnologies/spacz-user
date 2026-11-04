@@ -3,7 +3,7 @@ import { DocumentItem, User } from '@/types/user';
 export const mockUser: User = {
   id: 'user-1',
   fullName: 'Ranjit Kodipyaka',
-  phoneNumber: '9177859785',
+  phoneNumber: '9876543210',
   email: 'ranjitkodipyaka@gmail.com',
   dateOfBirth: null,
   emergencyContact: null,

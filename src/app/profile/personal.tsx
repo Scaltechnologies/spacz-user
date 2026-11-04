@@ -20,13 +20,18 @@ const FIELD_LABELS: Record<EditableField, string> = {
   address: 'Address',
 };
 
+// The backend can't save the other fields yet: email is managed by the auth
+// service, and emergency contact and address have no field on the profile.
+const SAVABLE_FIELDS: EditableField[] = ['fullName', 'phoneNumber'];
+
 export default function PersonalInformationScreen() {
   const { profile, status, error, update } = useProfile();
   const [editingField, setEditingField] = useState<EditableField | null>(null);
   const [draftValue, setDraftValue] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  if (status === 'loading' || !profile) return <Loader fullScreen />;
   if (status === 'error') return <ErrorMessage message={error ?? 'Failed to load profile'} />;
+  if (status === 'loading' || !profile) return <Loader fullScreen />;
 
   function startEditing(field: EditableField, currentValue: string | null) {
     setEditingField(field);
@@ -34,12 +39,18 @@ export default function PersonalInformationScreen() {
   }
 
   async function saveField(field: EditableField) {
-    await update({ [field]: draftValue } as Partial<User>);
-    setEditingField(null);
+    setSaveError(null);
+    try {
+      await update({ [field]: draftValue } as Partial<User>);
+      setEditingField(null);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save your changes');
+    }
   }
 
   return (
     <ScreenContainer title="Personal Information" showBackButton scroll>
+      {saveError ? <ErrorMessage message={saveError} /> : null}
       {(Object.keys(FIELD_LABELS) as EditableField[]).map((field) => {
         const value = profile[field] as string | null;
         const isEditing = editingField === field;
@@ -51,11 +62,11 @@ export default function PersonalInformationScreen() {
                 <Pressable onPress={() => saveField(field)}>
                   <Text style={styles.action}>Save</Text>
                 </Pressable>
-              ) : (
+              ) : SAVABLE_FIELDS.includes(field) ? (
                 <Pressable onPress={() => startEditing(field, value)}>
                   <Text style={styles.action}>{value ? 'Edit' : 'Add'}</Text>
                 </Pressable>
-              )}
+              ) : null}
             </View>
             {isEditing ? (
               <TextInput value={draftValue} onChangeText={setDraftValue} style={styles.input} autoFocus />

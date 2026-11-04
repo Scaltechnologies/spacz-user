@@ -69,19 +69,23 @@ export default function StudyCentreDetailsScreen() {
               <Text style={styles.timeBadgeText}>24/7</Text>
             </View>
           ) : null}
-          <View style={styles.slotsBadge}>
-            <Text style={styles.slotsBadgeText}>{studyCentre.slotsLeft} Slots left</Text>
-          </View>
+          {studyCentre.slotsLeft !== null ? (
+            <View style={styles.slotsBadge}>
+              <Text style={styles.slotsBadgeText}>{studyCentre.slotsLeft} Slots left</Text>
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.content}>
           <Text style={styles.name}>{studyCentre.name}</Text>
-          <View style={styles.ratingRow}>
-            <RatingStars rating={studyCentre.rating} size={14} />
-            <Text style={styles.ratingText}>
-              {studyCentre.rating} ({studyCentre.ratingCount.toLocaleString('en-IN')})
-            </Text>
-          </View>
+          {studyCentre.ratingCount > 0 ? (
+            <View style={styles.ratingRow}>
+              <RatingStars rating={studyCentre.rating} size={14} />
+              <Text style={styles.ratingText}>
+                {studyCentre.rating} ({studyCentre.ratingCount.toLocaleString('en-IN')})
+              </Text>
+            </View>
+          ) : null}
 
           <View style={styles.addressRow}>
             <Ionicons name="location-outline" size={16} color={Colors.textSecondary} />

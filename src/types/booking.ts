@@ -10,6 +10,8 @@ export interface Seat {
 
 export type PaymentStatus = 'PAID' | 'PENDING';
 
+export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED' | 'EXPIRED';
+
 export type BookingType = 'STUDY_CIRCLE' | 'MEAL_CARD';
 
 export type DurationOption = 15 | 30;
@@ -24,6 +26,8 @@ export interface PriceBreakup {
 
 export interface Booking {
   id: string;
+  reference: string;
+  status: BookingStatus;
   type: BookingType;
   studyCentreId: string;
   studyCentreName: string;
@@ -32,7 +36,7 @@ export interface Booking {
   seatNumbers: string[];
   validFrom: string;
   validTo: string;
-  durationDays: DurationOption;
+  durationDays: number;
   amount: number;
   priceBreakup: PriceBreakup;
   paymentStatus: PaymentStatus;
@@ -41,8 +45,7 @@ export interface Booking {
 
 export interface CreateBookingInput {
   studyCentreId: string;
-  seatNumbers: string[];
+  seats: { id: string; label: string }[];
   validFrom: string;
   durationDays: DurationOption;
-  priceBreakup: PriceBreakup;
 }

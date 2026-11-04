@@ -26,8 +26,8 @@ export default function MobileNumberScreen() {
     try {
       await sendOtp(phoneNumber.trim());
       router.push('/(auth)/otp');
-    } catch {
-      setError('Could not send OTP. Please try again.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send OTP. Please try again.');
     }
   }
 

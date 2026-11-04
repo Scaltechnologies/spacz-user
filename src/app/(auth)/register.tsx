@@ -4,21 +4,22 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/Button';
+import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/Input';
 import { Colors } from '@/constants/colors';
 import { Radius, Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useAuth } from '@/hooks/useAuth';
 import { ASPIRING_CATEGORIES, AspiringCategory } from '@/types/common';
-import { validateEmail, validateFullName } from '@/utils/validation';
+import { validateDateOfBirth, validateEmail, validateFullName } from '@/utils/validation';
 
 export default function RegisterScreen() {
-  const { pendingPhoneNumber, completeRegistration, isSubmitting } = useAuth();
+  const { pendingPhoneNumber, completeRegistration, isSubmitting, error } = useAuth();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [aspiringFor, setAspiringFor] = useState<AspiringCategory[]>([]);
-  const [errors, setErrors] = useState<{ fullName?: string; email?: string }>({});
+  const [errors, setErrors] = useState<{ fullName?: string; email?: string; dateOfBirth?: string }>({});
   // Snapshot taken once at mount — a successful registration legitimately clears
   // pendingPhoneNumber via loginSuccess, and re-checking the live value would
   // fire this guard while navigating away to Home, redirecting back instead.
@@ -43,13 +44,22 @@ export default function RegisterScreen() {
   async function handleRegister() {
     const fullNameError = validateFullName(fullName);
     const emailError = validateEmail(email);
-    if (fullNameError || emailError) {
-      setErrors({ fullName: fullNameError ?? undefined, email: emailError ?? undefined });
+    const dateOfBirthError = validateDateOfBirth(dateOfBirth);
+    if (fullNameError || emailError || dateOfBirthError) {
+      setErrors({
+        fullName: fullNameError ?? undefined,
+        email: emailError ?? undefined,
+        dateOfBirth: dateOfBirthError ?? undefined,
+      });
       return;
     }
     setErrors({});
-    await completeRegistration({ fullName, email, dateOfBirth, aspiringFor });
-    router.replace('/(tabs)/home');
+    try {
+      await completeRegistration({ fullName, email, dateOfBirth, aspiringFor });
+      router.replace('/(tabs)/home');
+    } catch {
+      // useAuth exposes the failure as `error`, shown below the form.
+    }
   }
 
   return (
@@ -60,7 +70,7 @@ export default function RegisterScreen() {
 
         <Input label="Full Name" value={fullName} onChangeText={setFullName} placeholder="Full Name" error={errors.fullName} />
         <Input label="Email ID" value={email} onChangeText={setEmail} placeholder="Email ID" keyboardType="email-address" autoCapitalize="none" error={errors.email} />
-        <Input label="Date of Birth" value={dateOfBirth} onChangeText={setDateOfBirth} placeholder="DD-MM-YYYY" />
+        <Input label="Date of Birth" value={dateOfBirth} onChangeText={setDateOfBirth} placeholder="DD-MM-YYYY" error={errors.dateOfBirth} />
 
         <View style={styles.aspiringBlock}>
           <Text style={styles.aspiringLabel}>Aspiring for (select up to 5)</Text>
@@ -78,6 +88,7 @@ export default function RegisterScreen() {
             })}
           </View>
         </View>
+        {error ? <ErrorMessage message={error} /> : null}
       </ScrollView>
       <Button label="Register" onPress={handleRegister} loading={isSubmitting} style={styles.button} />
     </SafeAreaView>

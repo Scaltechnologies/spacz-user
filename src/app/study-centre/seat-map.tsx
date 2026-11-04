@@ -12,6 +12,7 @@ import { Colors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useSeatMap } from '@/hooks/useBooking';
+import * as bookingService from '@/services/booking.service';
 import * as studyCentreService from '@/services/studyCentre.service';
 import { useBookingStore } from '@/store/bookingStore';
 import { StudyCentre } from '@/types/studyCentre';
@@ -22,15 +23,23 @@ export default function SeatMapScreen() {
   const seatCount = useBookingStore((state) => state.seatCount);
   const selectedSeats = useBookingStore((state) => state.selectedSeats);
   const toggleSeat = useBookingStore((state) => state.toggleSeat);
+  const durationDays = useBookingStore((state) => state.durationDays);
   const { seats, isLoading, error } = useSeatMap(studyCentreId);
   const [studyCentre, setStudyCentre] = useState<StudyCentre | null>(null);
+  const [centreError, setCentreError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!studyCentreId) return;
-    studyCentreService.getStudyCentreById(studyCentreId).then(setStudyCentre);
+    studyCentreService
+      .getStudyCentreById(studyCentreId)
+      .then((centre) => {
+        setStudyCentre(centre);
+        if (!centre) setCentreError('Study centre not found');
+      })
+      .catch((err) => setCentreError(err instanceof Error ? err.message : 'Failed to load study centre'));
   }, [studyCentreId]);
 
-  const pricePerSeat = studyCentre?.pricePerMonth ?? 0;
+  const pricePerSeat = studyCentre ? bookingService.pricePerSeatForDuration(studyCentre, durationDays) : 0;
   const total = pricePerSeat * selectedSeats.length;
   const canProceed = selectedSeats.length === seatCount;
 
@@ -38,8 +47,8 @@ export default function SeatMapScreen() {
     router.push('/study-centre/price-breakup');
   }
 
+  if (error || centreError) return <ErrorMessage message={(error ?? centreError) as string} />;
   if (isLoading || !studyCentre) return <Loader fullScreen />;
-  if (error) return <ErrorMessage message={error} />;
 
   return (
     <ScreenContainer title={studyCentre.name} showBackButton>

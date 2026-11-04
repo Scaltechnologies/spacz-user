@@ -25,32 +25,46 @@ export default function PriceBreakupScreen() {
   const selectedSeats = useBookingStore((state) => state.selectedSeats);
   const priceBreakup = useBookingStore((state) => state.priceBreakup);
   const setPriceBreakup = useBookingStore((state) => state.setPriceBreakup);
+  const durationDays = useBookingStore((state) => state.durationDays);
+  const resetBookingStore = useBookingStore((state) => state.reset);
   const [studyCentre, setStudyCentre] = useState<StudyCentre | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const { submit, isSubmitting, error: submitError } = useCreateBooking();
 
   useEffect(() => {
     if (!studyCentreId) return;
-    studyCentreService.getStudyCentreById(studyCentreId).then((centre) => {
-      setStudyCentre(centre);
-      if (centre) {
+    studyCentreService
+      .getStudyCentreById(studyCentreId)
+      .then((centre) => {
+        setStudyCentre(centre);
+        if (!centre) {
+          setLoadError('Study centre not found');
+          return;
+        }
         const breakup = bookingService.calculatePriceBreakup(
-          centre.pricePerMonth,
+          bookingService.pricePerSeatForDuration(centre, durationDays),
           selectedSeats.length,
           parseDiscountPercent(centre.discountLabel)
         );
         setPriceBreakup(breakup);
-      }
-    });
+      })
+      .catch((err) => setLoadError(err instanceof Error ? err.message : 'Failed to load price details'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studyCentreId]);
 
   async function handleBookNow() {
-    const booking = await submit();
-    if (booking) {
-      router.replace({ pathname: '/study-centre/confirmation', params: { bookingId: booking.id } });
+    const bookings = await submit();
+    if (!bookings) return;
+    if (bookings.length === 1) {
+      router.replace({ pathname: '/study-centre/confirmation', params: { bookingId: bookings[0].id } });
+      return;
     }
+    // Each seat is its own booking, so the list is the only screen that shows them all.
+    resetBookingStore();
+    router.replace('/bookings');
   }
 
+  if (loadError) return <ErrorMessage message={loadError} />;
   if (!studyCentre || !priceBreakup) return <Loader fullScreen />;
 
   return (
@@ -59,7 +73,7 @@ export default function PriceBreakupScreen() {
         <PriceBreakupCard
           seatNumbers={selectedSeats.map((seat) => seat.label)}
           seatCount={selectedSeats.length}
-          pricePerSeat={studyCentre.pricePerMonth}
+          pricePerSeat={bookingService.pricePerSeatForDuration(studyCentre, durationDays)}
           breakup={priceBreakup}
         />
         {submitError ? <ErrorMessage message={submitError} /> : null}

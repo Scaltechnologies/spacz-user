@@ -1,3 +1,5 @@
+import { dmyToIso } from '@/utils/date';
+
 export function validateMobileNumber(value: string): string | null {
   if (!value.trim()) return 'Mobile number is required';
   if (!/^\d{10}$/.test(value.trim())) return 'Enter a valid 10-digit mobile number';
@@ -19,6 +21,13 @@ export function validateEmail(value: string): string | null {
 export function validateFullName(value: string): string | null {
   if (!value.trim()) return 'Full name is required';
   if (value.trim().length < 2) return 'Full name is too short';
+  return null;
+}
+
+/** Optional field: empty is fine, anything else must be a real DD-MM-YYYY date. */
+export function validateDateOfBirth(value: string): string | null {
+  if (!value.trim()) return null;
+  if (!dmyToIso(value)) return 'Enter the date as DD-MM-YYYY';
   return null;
 }
 

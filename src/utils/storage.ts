@@ -48,17 +48,24 @@ export async function removeItem(key: string): Promise<void> {
 
 export const StorageKeys = {
   authToken: 'spacz.auth.token',
+  refreshToken: 'spacz.auth.refreshToken',
   userId: 'spacz.auth.userId',
 } as const;
 
-export async function saveToken(token: string): Promise<void> {
-  await setItem(StorageKeys.authToken, token);
+export async function saveTokens(accessToken: string, refreshToken: string): Promise<void> {
+  await setItem(StorageKeys.authToken, accessToken);
+  await setItem(StorageKeys.refreshToken, refreshToken);
 }
 
 export async function getToken(): Promise<string | null> {
   return getItem(StorageKeys.authToken);
 }
 
-export async function removeToken(): Promise<void> {
+export async function getRefreshToken(): Promise<string | null> {
+  return getItem(StorageKeys.refreshToken);
+}
+
+export async function clearTokens(): Promise<void> {
   await removeItem(StorageKeys.authToken);
+  await removeItem(StorageKeys.refreshToken);
 }

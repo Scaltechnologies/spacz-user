@@ -28,3 +28,13 @@ export function todayIso(): string {
 export function formatDateRange(fromIso: string, toIso: string): string {
   return `${formatDateShort(fromIso)} - ${formatDateShort(toIso)}`;
 }
+
+/** Converts DD-MM-YYYY to YYYY-MM-DD, or null if it isn't a real calendar date. */
+export function dmyToIso(value: string): string | null {
+  const match = value.trim().match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (!match) return null;
+  const iso = `${match[3]}-${match[2]}-${match[1]}`;
+  const date = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== iso) return null;
+  return iso;
+}

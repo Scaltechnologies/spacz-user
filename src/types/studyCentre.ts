@@ -17,10 +17,11 @@ export interface StudyCentre {
   imageUrl: string;
   rating: number;
   ratingCount: number;
+  pricePerDay: number;
   pricePerMonth: number;
   originalPricePerMonth: number | null;
   discountLabel: string | null;
-  slotsLeft: number;
+  slotsLeft: number | null;
   isOpen24x7: boolean;
   amenities: string[];
   aspiringFor: AspiringCategory[];

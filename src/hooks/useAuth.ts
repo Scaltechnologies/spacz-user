@@ -5,7 +5,7 @@ import { useAuthStore } from '@/store/authStore';
 import { RegisterPayload } from '@/types/auth';
 
 export function useAuth() {
-  const { user, token, isAuthenticated, isHydrated, pendingPhoneNumber, setPendingPhoneNumber, loginSuccess, updateUser, logout } =
+  const { user, token, isAuthenticated, isHydrated, pendingPhoneNumber, otpRequest, setPendingOtp, loginSuccess, updateUser, logout } =
     useAuthStore();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -16,7 +16,7 @@ export function useAuth() {
       setError(null);
       try {
         const result = await authService.requestOtp(phoneNumber);
-        setPendingPhoneNumber(phoneNumber);
+        setPendingOtp(result);
         return result;
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Something went wrong');
@@ -25,7 +25,7 @@ export function useAuth() {
         setIsSubmitting(false);
       }
     },
-    [setPendingPhoneNumber]
+    [setPendingOtp]
   );
 
   const confirmOtp = useCallback(
@@ -41,7 +41,7 @@ export function useAuth() {
         const result = await authService.verifyOtp(currentPhoneNumber, otp);
         if (!result.isNewUser) {
           const currentUser = await authService.getCurrentUser();
-          await loginSuccess(currentUser, result.token);
+          loginSuccess(currentUser, result.token);
         }
         return result;
       } catch (err) {
@@ -61,8 +61,8 @@ export function useAuth() {
       setIsSubmitting(true);
       setError(null);
       try {
-        const registeredUser = await authService.register(payload);
-        await loginSuccess(registeredUser, `mock-token-${currentPhoneNumber}`);
+        const { user: registeredUser, token: accessToken } = await authService.register(payload);
+        loginSuccess(registeredUser, accessToken);
         return registeredUser;
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Could not complete registration');
@@ -85,6 +85,7 @@ export function useAuth() {
     isAuthenticated,
     isHydrated,
     pendingPhoneNumber,
+    otpRequest,
     isSubmitting,
     error,
     sendOtp,

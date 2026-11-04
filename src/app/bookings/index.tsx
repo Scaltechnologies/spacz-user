@@ -60,8 +60,9 @@ export default function MyBookingsScreen() {
   const today = todayIso();
   const filtered = bookings.filter((booking) => {
     if (booking.type !== typeFilter) return false;
-    if (statusFilter === 'Active') return booking.validTo >= today;
-    if (statusFilter === 'Past') return booking.validTo < today;
+    const isLive = booking.status === 'PENDING' || booking.status === 'CONFIRMED';
+    if (statusFilter === 'Active') return isLive && booking.validTo >= today;
+    if (statusFilter === 'Past') return !isLive || booking.validTo < today;
     return true;
   });
 

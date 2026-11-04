@@ -22,18 +22,29 @@ import { formatCurrency } from '@/utils/formatting';
 export default function BookingDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [booking, setBooking] = useState<Booking | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [payError, setPayError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
-    bookingService.getBookingById(id).then(setBooking);
+    bookingService
+      .getBookingById(id)
+      .then(setBooking)
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load booking'));
   }, [id]);
 
   async function handlePayNow() {
     if (!booking) return;
-    const updated = await bookingService.payBooking(booking.id);
-    if (updated) setBooking(updated);
+    setPayError(null);
+    try {
+      const updated = await bookingService.payBooking(booking.id);
+      if (updated) setBooking(updated);
+    } catch (err) {
+      setPayError(err instanceof Error ? err.message : 'Payment failed');
+    }
   }
 
+  if (error) return <ErrorMessage message={error} />;
   if (booking === undefined) return <Loader fullScreen />;
   if (booking === null) return <ErrorMessage message="Booking not found" />;
 
@@ -50,7 +61,7 @@ export default function BookingDetailsScreen() {
         <Text style={styles.centreLocation}>{booking.studyCentreLocation}</Text>
 
         <Text style={styles.bookingIdLabel}>Booking ID</Text>
-        <Text style={styles.bookingId}>{booking.id}</Text>
+        <Text style={styles.bookingId}>{booking.reference}</Text>
 
         <View style={styles.seatRow}>
           <Ionicons name="body-outline" size={18} color={Colors.primary} />
@@ -87,7 +98,10 @@ export default function BookingDetailsScreen() {
           <Badge label={isPaid ? 'Paid' : 'Not Paid'} tone={isPaid ? 'success' : 'error'} />
         </View>
 
-        {!isPaid ? <Button label="Pay Now" onPress={handlePayNow} style={styles.payButton} /> : null}
+        {booking.status === 'PENDING' ? (
+          <Button label="Pay Now" onPress={handlePayNow} style={styles.payButton} />
+        ) : null}
+        {payError ? <ErrorMessage message={payError} /> : null}
 
         <Text style={styles.support}>For support contact {Config.supportEmail}</Text>
       </ScrollView>

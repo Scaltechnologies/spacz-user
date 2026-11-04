@@ -4,7 +4,17 @@ export interface ApiResponse<T> {
   message?: string;
 }
 
-export type AsyncStatus = 'idle' | 'loading' | 'success' | 'error';
+export interface PageResponse<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+}
+
+export type AsyncStatus ='idle' | 'loading' | 'success' | 'error';
 
 export interface AsyncState<T> {
   data: T | null;

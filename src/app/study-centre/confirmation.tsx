@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Divider } from '@/components/ui/Divider';
+import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { Loader } from '@/components/ui/Loader';
 import { Colors } from '@/constants/colors';
 import { Config } from '@/constants/config';
@@ -23,20 +24,31 @@ export default function ConfirmationScreen() {
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
   const [booking, setBooking] = useState<Booking | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [payError, setPayError] = useState<string | null>(null);
   const resetBookingStore = useBookingStore((state) => state.reset);
 
   useEffect(() => {
     if (!bookingId) return;
-    bookingService.getBookingById(bookingId).then((result) => {
-      setBooking(result);
-      setIsLoading(false);
-    });
+    bookingService
+      .getBookingById(bookingId)
+      .then((result) => {
+        setBooking(result);
+        if (!result) setError('Booking not found');
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load booking'))
+      .finally(() => setIsLoading(false));
   }, [bookingId]);
 
   async function handlePayNow() {
     if (!booking) return;
-    const updated = await bookingService.payBooking(booking.id);
-    if (updated) setBooking(updated);
+    setPayError(null);
+    try {
+      const updated = await bookingService.payBooking(booking.id);
+      if (updated) setBooking(updated);
+    } catch (err) {
+      setPayError(err instanceof Error ? err.message : 'Payment failed');
+    }
   }
 
   function handleBackToHome() {
@@ -44,6 +56,7 @@ export default function ConfirmationScreen() {
     router.replace('/(tabs)/home');
   }
 
+  if (error) return <ErrorMessage message={error} />;
   if (isLoading || !booking) return <Loader fullScreen />;
 
   const isPaid = booking.paymentStatus === 'PAID';
@@ -58,11 +71,11 @@ export default function ConfirmationScreen() {
         <Text style={styles.subtitle}>
           {isPaid
             ? 'Your seat has been booked and payment received successfully.'
-            : 'Your seat has been reserved. Complete the payment to confirm your booking.'}
+            : 'Your seat is held for 15 minutes. Complete the payment to confirm your booking.'}
         </Text>
 
         <Text style={styles.bookingIdLabel}>Booking ID</Text>
-        <Text style={styles.bookingId}>{booking.id}</Text>
+        <Text style={styles.bookingId}>{booking.reference}</Text>
 
         <Card style={styles.seatCard} noPadding>
           <View style={styles.seatHeader}>
@@ -108,7 +121,7 @@ export default function ConfirmationScreen() {
               <Badge label={isPaid ? 'Paid' : 'Not Paid'} tone={isPaid ? 'success' : 'error'} />
             </View>
 
-            {!isPaid ? (
+            {booking.status === 'PENDING' ? (
               <View style={styles.dueRow}>
                 <View>
                   <Text style={styles.dueAmount}>{formatCurrency(booking.amount)}</Text>
@@ -117,6 +130,7 @@ export default function ConfirmationScreen() {
                 <Button label="Pay Now" onPress={handlePayNow} />
               </View>
             ) : null}
+            {payError ? <ErrorMessage message={payError} /> : null}
           </View>
         </Card>
 

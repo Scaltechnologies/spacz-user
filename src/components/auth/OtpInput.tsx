@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, type TextInputInstance, View } from 'react-native';
 
 import { Colors } from '@/constants/colors';
 import { Radius, Spacing } from '@/constants/spacing';
@@ -12,7 +12,7 @@ interface OtpInputProps {
 }
 
 export function OtpInput({ value, onChange, length = 6 }: OtpInputProps) {
-  const inputRefs = useRef<(TextInput | null)[]>([]);
+  const inputRefs = useRef<(TextInputInstance | null)[]>([]);
   const digits = Array.from({ length }, (_, index) => value[index] ?? '');
 
   function handleChangeDigit(text: string, index: number) {

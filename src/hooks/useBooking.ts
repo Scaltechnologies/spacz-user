@@ -10,6 +10,8 @@ export function useSeatMap(studyCentreId: string | null) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const selectedSeats = useBookingStore((state) => state.selectedSeats);
+  const validFrom = useBookingStore((state) => state.validFrom);
+  const durationDays = useBookingStore((state) => state.durationDays);
 
   useEffect(() => {
     if (!studyCentreId) return;
@@ -18,7 +20,11 @@ export function useSeatMap(studyCentreId: string | null) {
       if (!cancelled) setIsLoading(true);
     });
     studyCentreService
-      .getSeatMap(studyCentreId)
+      .getSeatMap(
+        studyCentreId,
+        validFrom ?? undefined,
+        validFrom ? bookingService.bookingEndDate(validFrom, durationDays) : undefined
+      )
       .then((results) => {
         if (!cancelled) setSeats(results);
       })
@@ -31,7 +37,7 @@ export function useSeatMap(studyCentreId: string | null) {
     return () => {
       cancelled = true;
     };
-  }, [studyCentreId]);
+  }, [studyCentreId, validFrom, durationDays]);
 
   const seatsWithSelection: Seat[] = seats.map((seat) =>
     selectedSeats.some((item) => item.id === seat.id) ? { ...seat, status: 'SELECTED' } : seat
@@ -43,14 +49,13 @@ export function useSeatMap(studyCentreId: string | null) {
 export function useCreateBooking() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [booking, setBooking] = useState<Booking | null>(null);
+  const [bookings, setBookings] = useState<Booking[]>([]);
   const bookingState = useBookingStore();
 
   const submit = useCallback(async () => {
-    const { studyCentreId, selectedSeats, validFrom, durationDays, priceBreakup, seatCount } =
-      useBookingStore.getState();
+    const { studyCentreId, selectedSeats, validFrom, durationDays, seatCount } = useBookingStore.getState();
 
-    if (!studyCentreId || !validFrom || !priceBreakup) {
+    if (!studyCentreId || !validFrom) {
       setError('Booking details are incomplete');
       return null;
     }
@@ -62,14 +67,13 @@ export function useCreateBooking() {
     setIsSubmitting(true);
     setError(null);
     try {
-      const result = await bookingService.createBooking({
+      const result = await bookingService.createBookings({
         studyCentreId,
-        seatNumbers: selectedSeats.map((seat) => seat.label),
+        seats: selectedSeats,
         validFrom,
         durationDays,
-        priceBreakup,
       });
-      setBooking(result);
+      setBookings(result);
       return result;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not complete booking');
@@ -79,5 +83,5 @@ export function useCreateBooking() {
     }
   }, []);
 
-  return { submit, isSubmitting, error, booking, bookingState };
+  return { submit, isSubmitting, error, bookings, bookingState };
 }

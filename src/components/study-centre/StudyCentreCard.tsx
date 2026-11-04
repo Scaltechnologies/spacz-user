@@ -27,17 +27,21 @@ export function StudyCentreCard({ studyCentre, onPress, variant = 'grid' }: Stud
             <Text style={styles.timeBadgeText}>24/7</Text>
           </View>
         ) : null}
-        <View style={styles.slotsBadge}>
-          <Text style={styles.slotsBadgeText}>{studyCentre.slotsLeft} Slots left</Text>
-        </View>
+        {studyCentre.slotsLeft !== null ? (
+          <View style={styles.slotsBadge}>
+            <Text style={styles.slotsBadgeText}>{studyCentre.slotsLeft} Slots left</Text>
+          </View>
+        ) : null}
       </View>
       <View style={styles.info}>
-        <View style={styles.ratingRow}>
-          <RatingStars rating={studyCentre.rating} size={12} />
-          <Text style={styles.ratingText}>
-            {studyCentre.rating} ({studyCentre.ratingCount.toLocaleString('en-IN')})
-          </Text>
-        </View>
+        {studyCentre.ratingCount > 0 ? (
+          <View style={styles.ratingRow}>
+            <RatingStars rating={studyCentre.rating} size={12} />
+            <Text style={styles.ratingText}>
+              {studyCentre.rating} ({studyCentre.ratingCount.toLocaleString('en-IN')})
+            </Text>
+          </View>
+        ) : null}
         <Text style={styles.name} numberOfLines={1}>
           {studyCentre.name}
         </Text>
