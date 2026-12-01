@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { ScreenContainer } from '@/components/common/ScreenContainer';
 import { DocumentCard } from '@/components/profile/DocumentCard';
@@ -14,6 +14,7 @@ import { errorMessage } from '@/services/api';
 import * as documentService from '@/services/document.service';
 import { AsyncStatus } from '@/types/common';
 import { DocumentItem, DocumentType } from '@/types/user';
+import { createStyles } from '@/constants/theme';
 
 /** Longest side after resizing; keeps phone photos well under the 1.5 MB upload limit. */
 const MAX_IMAGE_SIDE = 1600;
@@ -117,7 +118,7 @@ export default function DocumentsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   hint: {
     ...Typography.body,
     color: Colors.textSecondary,
@@ -127,4 +128,4 @@ const styles = StyleSheet.create({
     gap: Spacing.lg,
     paddingBottom: Spacing.xl,
   },
-});
+}));

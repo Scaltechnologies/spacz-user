@@ -1,4 +1,4 @@
-import { FlatList, StyleSheet } from 'react-native';
+import { FlatList } from 'react-native';
 
 import { ScreenContainer } from '@/components/common/ScreenContainer';
 import { OfferCard } from '@/components/home/OfferCard';
@@ -7,6 +7,7 @@ import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { Loader } from '@/components/ui/Loader';
 import { Spacing } from '@/constants/spacing';
 import { useOffers } from '@/hooks/useOffers';
+import { createStyles } from '@/constants/theme';
 
 export default function OffersScreen() {
   const { offers, status, error, refresh } = useOffers();
@@ -36,10 +37,10 @@ export default function OffersScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   list: {
     gap: Spacing.md,
     paddingVertical: Spacing.sm,
     paddingBottom: Spacing.xl,
   },
-});
+}));

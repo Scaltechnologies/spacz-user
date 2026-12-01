@@ -1,8 +1,9 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { Colors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { createStyles } from '@/constants/theme';
 
 interface AuthHeaderProps {
   heading: string;
@@ -19,7 +20,7 @@ export function AuthHeader({ heading, subheading }: AuthHeaderProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   container: {
     gap: Spacing.xs,
     marginBottom: Spacing.lg,
@@ -37,4 +38,4 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.textSecondary,
   },
-});
+}));

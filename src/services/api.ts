@@ -76,9 +76,10 @@ export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   query?: Record<string, QueryValue>;
-  /** JSON-serialised, or sent as-is when it is FormData (multipart upload). */
   /** Send the bearer token (default true). */
   auth?: boolean;
+  /** Extra request headers, e.g. Idempotency-Key. */
+  headers?: Record<string, string>;
 }
 
 function buildUrl(path: string, query?: Record<string, QueryValue>): string {
@@ -112,7 +113,7 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     throw new ApiError(0, 'CONFIG_ERROR', 'API base URL is not configured (EXPO_PUBLIC_API_BASE_URL).');
   }
   const isMultipart = typeof FormData !== 'undefined' && options.body instanceof FormData;
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
   // For FormData the runtime sets the multipart Content-Type with its boundary.
   if (options.body !== undefined && !isMultipart) headers['Content-Type'] = 'application/json';
   if (options.auth !== false && session) headers.Authorization = `Bearer ${session.accessToken}`;

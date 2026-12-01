@@ -1,8 +1,9 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { Colors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { createStyles } from '@/constants/theme';
 
 interface LegalSection {
   heading: string;
@@ -28,7 +29,7 @@ export function LegalDocument({ intro, sections }: LegalDocumentProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   container: {
     gap: Spacing.md,
     paddingBottom: Spacing.xl,
@@ -48,4 +49,4 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.textSecondary,
   },
-});
+}));

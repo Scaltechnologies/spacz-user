@@ -1,8 +1,9 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleProp, Text, ViewStyle } from 'react-native';
 
 import { Colors } from '@/constants/colors';
 import { Radius, Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { createStyles } from '@/constants/theme';
 
 export type ButtonVariant = 'primary' | 'outline' | 'ghost';
 
@@ -13,16 +14,29 @@ interface ButtonProps {
   disabled?: boolean;
   loading?: boolean;
   icon?: React.ReactNode;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
 }
 
-export function Button({ label, onPress, variant = 'primary', disabled, loading, icon, style }: ButtonProps) {
+export function Button({
+  label,
+  onPress,
+  variant = 'primary',
+  disabled,
+  loading,
+  icon,
+  style,
+  accessibilityLabel,
+}: ButtonProps) {
   const isDisabled = disabled || loading;
 
   return (
     <Pressable
       onPress={onPress}
       disabled={isDisabled}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
       style={({ pressed }) => [
         styles.base,
         variant === 'primary' && styles.primary,
@@ -52,7 +66,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   base: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -92,4 +106,4 @@ const styles = StyleSheet.create({
   labelGhost: {
     color: Colors.primary,
   },
-});
+}));

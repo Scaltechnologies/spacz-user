@@ -1,4 +1,15 @@
-export type SeatStatus = 'AVAILABLE' | 'OCCUPIED' | 'SELECTED';
+/**
+ * How a seat shows on the map for the chosen dates (studyhall-service GET /layout):
+ * - AVAILABLE:   bookable
+ * - SELECTED:    the student's current pick
+ * - OCCUPIED:    another booking holds it for these dates — confirmed, or on a live 15-minute hold
+ *                (the API does not say which, deliberately: it never exposes other students' bookings)
+ * - BLOCKED:     the hall has reserved it (walk-in / offline student)
+ * - UNAVAILABLE: under maintenance or out of service
+ */
+export type SeatStatus = 'AVAILABLE' | 'SELECTED' | 'OCCUPIED' | 'BLOCKED' | 'UNAVAILABLE';
+
+export type Direction = 'NORTH' | 'EAST' | 'SOUTH' | 'WEST' | 'CENTER';
 
 export interface Seat {
   id: string;
@@ -7,7 +18,10 @@ export interface Seat {
   column: number;
   blockId: string;
   blockName: string;
+  floorName: string | null;
   status: SeatStatus;
+  /** Which way the student faces when seated, when the hall set it. */
+  facing: Direction | null;
   pricePerDay: number;
   /** null = monthly bookings not offered for this seat */
   pricePerMonth: number | null;
@@ -35,6 +49,8 @@ export interface LayoutCell {
   column: number;
   type: LayoutCellType;
   label: string | null;
+  /** Entrances and other features can point a way (e.g. a door opening south). */
+  direction: Direction | null;
   seat: Seat | null;
 }
 
@@ -47,7 +63,7 @@ export interface LayoutFixture {
   type: 'AC';
   position: 'NORTH' | 'SOUTH' | 'EAST' | 'WEST' | 'CENTER';
   offset: number | null;
-  direction: 'NORTH' | 'EAST' | 'SOUTH' | 'WEST' | 'CENTER' | null;
+  direction: Direction | null;
   label: string | null;
 }
 
@@ -63,14 +79,16 @@ export interface LayoutBlock {
   cells: LayoutCell[];
 }
 
+export interface LayoutFloor {
+  id: string;
+  name: string;
+  blocks: LayoutBlock[];
+}
+
 /** studyhall-service BookingStatus. */
 export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED' | 'EXPIRED';
 
 export type BookingPlan = 'DAILY' | 'MONTHLY';
-
-export type PaymentStatus = 'PAID' | 'PENDING' | 'CANCELLED' | 'EXPIRED';
-
-export type DurationOption = 15 | 30;
 
 export interface Booking {
   id: string;
@@ -94,9 +112,34 @@ export interface Booking {
   /** Server-computed total: baseAmount - discountAmount + platformCharges + taxes */
   amount: number;
   status: BookingStatus;
-  paymentStatus: PaymentStatus;
+  /** While PENDING: when the seat is released unless payment completes. */
   holdExpiresAt: string | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
   createdAt: string;
+  /** Set when this seat was booked together with others (one payment for all). */
+  groupReference: string | null;
+  /** The whole group (only on single-booking reads and creation). */
+  group: BookingGroup | null;
+}
+
+/** Seats booked together in one checkout; the totals are what the one payment charges. */
+export interface BookingGroup {
+  reference: string;
+  /** The booking the group payment is attached to. */
+  primaryBookingId: string;
+  seats: { bookingId: string; reference: string; seatId: string; seatNumber: string; status: BookingStatus; totalPrice: number }[];
+  baseAmount: number;
+  discountAmount: number;
+  platformCharges: number;
+  taxes: number;
+  totalPrice: number;
+}
+
+/** studyhall-service CreateGroupBookingRequest: 2–10 seats, same hall, dates and plan. */
+export interface CreateGroupBookingRequest extends Omit<CreateBookingRequest, 'seatId'> {
+  seatIds: number[];
 }
 
 /** studyhall-service CreateBookingRequest (one seat per booking). */
@@ -110,9 +153,12 @@ export interface CreateBookingRequest {
   programId?: number;
 }
 
-/** Price breakdown shown before booking (see bookingService.estimateQuote). */
+/** POST /api/bookings/quote — the server's price for a prospective booking (nothing is held). */
 export interface BookingQuote {
+  /** One seat's number, or every seat's for a group ("A1, A2"). */
   seatNumber: string;
+  /** Per-seat prices of a group quote (seats in different blocks can cost differently). */
+  seats?: { seatId: string; seatNumber: string; unitPrice: number; totalPrice: number }[];
   plan: BookingPlan;
   startDate: string;
   endDate: string;

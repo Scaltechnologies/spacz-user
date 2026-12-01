@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { Colors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
+import { createStyles } from '@/constants/theme';
 
 interface RatingStarsProps {
   rating: number;
@@ -38,9 +39,9 @@ export function RatingStars({ rating, size = 16, maxStars = 5, onChange }: Ratin
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   row: {
     flexDirection: 'row',
     gap: Spacing.xxs,
   },
-});
+}));

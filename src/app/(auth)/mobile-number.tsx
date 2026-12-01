@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AuthHeader } from '@/components/auth/AuthHeader';
@@ -12,6 +12,7 @@ import { Typography } from '@/constants/typography';
 import { useAuth } from '@/hooks/useAuth';
 import { errorMessage } from '@/services/api';
 import { validateMobileNumber } from '@/utils/validation';
+import { createStyles } from '@/constants/theme';
 
 export default function MobileNumberScreen() {
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -56,7 +57,7 @@ export default function MobileNumberScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -75,4 +76,4 @@ const styles = StyleSheet.create({
   button: {
     marginBottom: Spacing.xl,
   },
-});
+}));

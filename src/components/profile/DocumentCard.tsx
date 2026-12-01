@@ -6,6 +6,7 @@ import { Colors } from '@/constants/colors';
 import { Radius, Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { DocumentItem } from '@/types/user';
+import { createStyles } from '@/constants/theme';
 
 interface DocumentCardProps {
   document: DocumentItem;
@@ -64,7 +65,7 @@ export function DocumentCard({ document, previewUri, onPress, isUploading, error
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   container: {
     gap: Spacing.xs,
   },
@@ -121,4 +122,4 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     color: Colors.error,
   },
-});
+}));

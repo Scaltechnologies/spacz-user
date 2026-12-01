@@ -1,11 +1,12 @@
 import { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { ScrollView, Text, View, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BackButton } from '@/components/common/BackButton';
 import { Colors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { createStyles } from '@/constants/theme';
 
 interface ScreenContainerProps {
   children: ReactNode;
@@ -42,13 +43,14 @@ export function ScreenContainer({
           {children}
         </ScrollView>
       ) : (
-        <View style={[styles.content, contentStyle]}>{children}</View>
+        // flex: 1 bounds the body to the screen, so a bottom bar placed after a ScrollView stays visible.
+        <View style={[styles.content, styles.bounded, contentStyle]}>{children}</View>
       )}
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -72,4 +74,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: Spacing.md,
   },
-});
+  bounded: {
+    flex: 1,
+  },
+}));

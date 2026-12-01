@@ -1,0 +1,9 @@
+services:
+  studyhall-service:
+    environment:
+      RAZORPAY_KEY_ID: rzp_test_localmock
+      RAZORPAY_KEY_SECRET: local-mock-key-secret-not-real
+      RAZORPAY_WEBHOOK_SECRET: local-mock-webhook-secret-not-real
+      RAZORPAY_BASE_URL: http://host.docker.internal:9010/v1
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

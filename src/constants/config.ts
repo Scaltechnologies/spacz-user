@@ -21,14 +21,26 @@ function resolveApiBaseUrl(): string {
 export const Config = {
   apiBaseUrl: resolveApiBaseUrl(),
   otpResendSeconds: 30,
-  // Off until production has the routes. Turn payments on only once a real payment provider
-  // runs before POST /api/bookings/{id}/confirm, or students would get confirmed seats for free.
+  // Off until production has the routes. (Offers are shown whenever GET /api/offers returns any.)
   features: {
-    offers: false,
     documents: false,
     feedback: false,
-    payments: false,
+    /**
+     * Refunds are TEMPORARILY DISABLED until the refund backend integration is ready: refund options show a
+     * "Coming soon" message and no refund request is made. The refund UI and API calls are kept for later.
+     */
+    refunds: false,
   },
+  refundsUnavailableMessage:
+    'Refunds are temporarily unavailable in the app. This feature is coming soon. For help with a payment, contact support.',
+  booking: {
+    /** studyhall-service spacz.booking.max-advance-days: the latest a booking may start. */
+    maxAdvanceDays: 90,
+    /** How often an open payment's status is re-read while the student waits. */
+    paymentPollMs: 3000,
+  },
+  // Shown in Razorpay Checkout and on legal pages.
+  businessName: 'SPACZ',
   // Dev builds only: this number and code log in to a real backend test account from .env.local.
   testLogin: __DEV__
     ? {

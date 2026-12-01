@@ -4,13 +4,21 @@ import { clearSession, errorMessage, getSession, setSession } from '@/services/a
 import * as authService from '@/services/auth.service';
 import * as profileService from '@/services/profile.service';
 import { useAuthStore } from '@/store/authStore';
+import { useBookingStore } from '@/store/bookingStore';
+import { useNotificationStore } from '@/store/notificationStore';
 import { AuthResponse, OtpVerifyResult, RegisterPayload } from '@/types/auth';
 import { User } from '@/types/user';
 
 /** Stores the tokens, loads the student profile from user-service, then marks the session as logged in. */
 async function establishSession(auth: AuthResponse): Promise<User> {
+  // The account type comes from the server. Anything but a student account is signed straight out again.
   if (auth.user.role !== 'USER') {
-    throw new Error('This number is registered as a partner/admin account. Please use a student account.');
+    await authService.logout(auth.refreshToken).catch(() => undefined);
+    throw new Error(
+      auth.user.role === 'VENDOR'
+        ? 'This is a study hall partner account. Please log in with the SPACZ Partner app.'
+        : 'This account cannot be used in the student app.'
+    );
   }
   const session = { accessToken: auth.accessToken, refreshToken: auth.refreshToken };
   await setSession(session);
@@ -121,6 +129,46 @@ export function useAuth() {
     [loginSuccess]
   );
 
+  /** Email or phone + 4-digit PIN. */
+  const loginWithPin = useCallback(
+    async (identifier: string, pin: string) => {
+      setIsSubmitting(true);
+      setError(null);
+      try {
+        const auth = await authService.loginWithPin(identifier, pin);
+        const currentUser = await establishSession(auth);
+        await loginSuccess(currentUser, { accessToken: auth.accessToken, refreshToken: auth.refreshToken });
+        return currentUser;
+      } catch (err) {
+        setError(errorMessage(err, 'Could not log in'));
+        throw err;
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [loginSuccess]
+  );
+
+  /** Create Account: name, email or phone, and a 4-digit PIN (hashed by the server). */
+  const createAccountWithPin = useCallback(
+    async (input: { name: string; email: string | null; phone: string | null; pin: string }) => {
+      setIsSubmitting(true);
+      setError(null);
+      try {
+        const auth = await authService.registerWithPin(input);
+        const currentUser = await establishSession(auth);
+        await loginSuccess(currentUser, { accessToken: auth.accessToken, refreshToken: auth.refreshToken });
+        return currentUser;
+      } catch (err) {
+        setError(errorMessage(err, 'Could not create your account'));
+        throw err;
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [loginSuccess]
+  );
+
   /** Dev-only test login: registers a new account when a name is given, otherwise logs in. */
   const testLogin = useCallback(
     async (email: string, password: string, fullName?: string) => {
@@ -150,6 +198,16 @@ export function useAuth() {
       await authService.logout(refreshToken).catch(() => undefined);
     }
     await logout();
+    useBookingStore.getState().reset();
+    useNotificationStore.getState().reset();
+  }, [logout]);
+
+  /** Deletes the account on the server, then clears everything stored on this device. Throws on failure. */
+  const deleteAccount = useCallback(async () => {
+    await authService.deleteAccount();
+    await logout();
+    useBookingStore.getState().reset();
+    useNotificationStore.getState().reset();
   }, [logout]);
 
   return {
@@ -167,5 +225,8 @@ export function useAuth() {
     testLogin,
     updateUser,
     signOut,
+    deleteAccount,
+    loginWithPin,
+    createAccountWithPin,
   };
 }

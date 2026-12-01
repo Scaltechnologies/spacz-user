@@ -1,7 +1,9 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ScreenContainer } from '@/components/common/ScreenContainer';
+import { ExamPreferences } from '@/components/profile/ExamPreferences';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { Loader } from '@/components/ui/Loader';
 import { Colors } from '@/constants/colors';
@@ -10,6 +12,7 @@ import { Typography } from '@/constants/typography';
 import { useProfile } from '@/hooks/useProfile';
 import { errorMessage } from '@/services/api';
 import { User, UserProfilePatch } from '@/types/user';
+import { createStyles } from '@/constants/theme';
 
 type EditableField = keyof UserProfilePatch;
 type Field = EditableField | 'email';
@@ -28,6 +31,7 @@ function fieldValue(user: User, field: Field): string | null {
 }
 
 export default function PersonalInformationScreen() {
+  const { section } = useLocalSearchParams<{ section?: string }>();
   const { profile, status, error, refresh, update } = useProfile();
   const [editingField, setEditingField] = useState<EditableField | null>(null);
   const [draftValue, setDraftValue] = useState('');
@@ -88,11 +92,13 @@ export default function PersonalInformationScreen() {
           </View>
         );
       })}
+      {/* Opened from Home's "Tell us your exam" card with ?section=exam: start in edit mode. */}
+      <ExamPreferences startEditing={section === 'exam'} />
     </ScreenContainer>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   row: {
     paddingVertical: Spacing.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -129,4 +135,4 @@ const styles = StyleSheet.create({
     color: Colors.error,
     marginTop: 2,
   },
-});
+}));

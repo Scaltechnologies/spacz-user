@@ -13,6 +13,16 @@ export interface StudyCentreProgram {
   name: string;
 }
 
+export type DayOfWeek = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
+
+export interface OperatingHours {
+  dayOfWeek: DayOfWeek;
+  /** HH:mm:ss, null when closed */
+  openTime: string | null;
+  closeTime: string | null;
+  closed: boolean;
+}
+
 export interface StudyCentre {
   id: string;
   name: string;
@@ -21,19 +31,32 @@ export interface StudyCentre {
   city: string | null;
   description: string | null;
   rules: string | null;
+  /** Cover photo (or the first photo). */
   imageUrl: string | null;
+  /** Every photo, cover first (detail only; list items carry only the cover). */
+  images: string[];
   pricePerDay: number;
   /** null = monthly bookings not offered */
   pricePerMonth: number | null;
   totalSeats: number;
-  /** Distance from the search centre (nearby searches only). */
+  /** Distance from the student (when their location is known). */
   distanceKm: number | null;
+  latitude: number | null;
+  longitude: number | null;
   /** Free seats today (detail only; null when unknown). */
   slotsLeft: number | null;
   isOpen24x7: boolean;
   amenities: string[];
   programs: StudyCentreProgram[];
+  /** Detail only. */
+  operatingHours: OperatingHours[];
+  contactPhone: string | null;
+  contactEmail: string | null;
+  vendorName: string | null;
+  createdAt: string | null;
 }
+
+export type StudyCentreSort = 'recommended' | 'nearest' | 'priceLowToHigh' | 'priceHighToLow' | 'newest';
 
 export interface StudyCentreFilters {
   query?: string;
@@ -43,7 +66,21 @@ export interface StudyCentreFilters {
   latitude?: number;
   longitude?: number;
   radiusKm?: number;
-  sortBy?: 'recommended' | 'priceLowToHigh' | 'priceHighToLow';
+  /**
+   * The student's city, used only for "Near Me": when no hall has coordinates within the radius (halls
+   * without a map pin can never match a distance search), halls in this city are shown instead.
+   */
+  nearCity?: string | null;
+  sortBy?: StudyCentreSort;
+}
+
+export interface StudyCentrePage {
+  items: StudyCentre[];
+  page: number;
+  totalElements: number;
+  last: boolean;
+  /** Set when a nearby search fell back to the student's city. */
+  matchedCity?: string | null;
 }
 
 /** studyhall-service LocationResponse: a city with live halls. */

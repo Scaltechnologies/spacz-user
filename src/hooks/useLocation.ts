@@ -6,18 +6,28 @@ export interface Coordinates {
   longitude: number;
 }
 
+/** A position plus the city it is in (for a city-level fallback when halls have no coordinates). */
+export interface DevicePosition extends Coordinates {
+  city: string | null;
+}
+
 /** A recent fix is accurate enough for a 10 km search and avoids a slow GPS wait indoors. */
 const LAST_KNOWN_MAX_AGE_MS = 5 * 60 * 1000;
 
-/** Area and city for display, e.g. "Ameerpet, Hyderabad". Null when the device can't name the place. */
-async function getPlaceName(coordinates: Coordinates): Promise<string | null> {
+/**
+ * Display name (e.g. "Ameerpet, Hyderabad") and city of a position. Nulls when the device can't name the place.
+ */
+async function describePlace(coordinates: Coordinates): Promise<{ placeName: string | null; city: string | null }> {
   try {
     const [address] = await Location.reverseGeocodeAsync(coordinates);
-    if (!address) return null;
+    if (!address) return { placeName: null, city: null };
     const parts = [address.district ?? address.street ?? address.subregion, address.city ?? address.region];
-    return [...new Set(parts.filter(Boolean))].join(', ') || null;
+    return {
+      placeName: [...new Set(parts.filter(Boolean))].join(', ') || null,
+      city: address.city ?? address.subregion ?? null,
+    };
   } catch {
-    return null;
+    return { placeName: null, city: null };
   }
 }
 
@@ -29,8 +39,9 @@ export function useLocation() {
   const [isLocating, setIsLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [placeName, setPlaceName] = useState<string | null>(null);
+  const [city, setCity] = useState<string | null>(null);
 
-  const getCurrentPosition = useCallback(async (): Promise<Coordinates | null> => {
+  const getCurrentPosition = useCallback(async (): Promise<DevicePosition | null> => {
     setIsLocating(true);
     setLocationError(null);
     try {
@@ -43,8 +54,10 @@ export function useLocation() {
         (await Location.getLastKnownPositionAsync({ maxAge: LAST_KNOWN_MAX_AGE_MS })) ??
         (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
       const coordinates = { latitude: position.coords.latitude, longitude: position.coords.longitude };
-      setPlaceName(await getPlaceName(coordinates));
-      return coordinates;
+      const place = await describePlace(coordinates);
+      setPlaceName(place.placeName);
+      setCity(place.city);
+      return { ...coordinates, city: place.city };
     } catch {
       setLocationError('Could not get your location. Showing study centers in all locations.');
       return null;
@@ -53,5 +66,5 @@ export function useLocation() {
     }
   }, []);
 
-  return { getCurrentPosition, isLocating, locationError, placeName };
+  return { getCurrentPosition, isLocating, locationError, placeName, city };
 }

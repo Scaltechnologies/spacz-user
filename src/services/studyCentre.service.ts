@@ -1,7 +1,14 @@
-import { request } from '@/services/api';
-import { LayoutBlock, LayoutCell } from '@/types/booking';
+import { ApiError, request } from '@/services/api';
+import { Direction, LayoutBlock, LayoutCell, LayoutCellType, LayoutFixture, LayoutFloor, SeatStatus } from '@/types/booking';
 import { PageResponse } from '@/types/common';
-import { Program, StudyCentre, StudyCentreFilters, StudyCentreLocation } from '@/types/studyCentre';
+import {
+  OperatingHours,
+  Program,
+  StudyCentre,
+  StudyCentreFilters,
+  StudyCentreLocation,
+  StudyCentrePage,
+} from '@/types/studyCentre';
 
 interface ProgramRef {
   programId: number;
@@ -11,10 +18,13 @@ interface ProgramRef {
 
 interface StudyHallSummaryResponse {
   id: number;
+  vendorBusinessName: string | null;
   name: string;
   addressLine: string | null;
   city: string | null;
   state: string | null;
+  latitude: number | null;
+  longitude: number | null;
   pricePerDay: number;
   pricePerMonth: number | null;
   coverImageUrl: string | null;
@@ -26,6 +36,7 @@ interface StudyHallSummaryResponse {
 
 interface StudyHallDetailResponse {
   id: number;
+  vendorBusinessName: string | null;
   name: string;
   description: string | null;
   rules: string | null;
@@ -33,13 +44,18 @@ interface StudyHallDetailResponse {
   city: string | null;
   state: string | null;
   pincode: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  contactPhone: string | null;
+  contactEmail: string | null;
   pricePerDay: number;
   pricePerMonth: number | null;
   images: { id: number; url: string; displayOrder: number; cover: boolean }[];
   amenities: { id: number; name: string }[];
   programs: ProgramRef[];
-  operatingHours: { dayOfWeek: string; openTime: string | null; closeTime: string | null; closed: boolean }[];
+  operatingHours: OperatingHours[];
   totalSeats: number;
+  createdAt: string | null;
 }
 
 interface AvailabilityResponse {
@@ -47,35 +63,53 @@ interface AvailabilityResponse {
   availableSeats: number;
 }
 
-/** studyhall-service SeatResponse */
-interface SeatResponse {
-  id: number;
-  seatNumber: string;
-  row: number;
-  column: number;
-  status: 'AVAILABLE' | 'RESERVED' | 'MAINTENANCE' | 'INACTIVE';
-  available?: boolean;
-  pricePerDay: number;
-  pricePerMonth: number | null;
-}
-
-/** studyhall-service SeatMapResponse (GET /api/studyhalls/{id}/seats). */
-interface SeatMapResponse {
-  blocks: {
+/** GET /api/studyhalls/{id}/layout — floors → blocks → every grid position, with availability for the dates. */
+interface HallLayoutResponse {
+  studyHallId: number;
+  startDate: string;
+  endDate: string;
+  floors: {
     id: number;
+    floorNumber: number;
     name: string;
-    totalRows: number;
-    totalColumns: number;
-    seats: SeatResponse[];
+    displayOrder: number;
+    blocks: {
+      id: number;
+      name: string;
+      displayOrder: number;
+      layout: {
+        rows: number;
+        columns: number;
+        fixtures: { type: 'AC'; position: LayoutFixture['position']; offset?: number | null; direction?: Direction | null; label?: string | null }[];
+        cells: {
+          row: number;
+          column: number;
+          type: LayoutCellType;
+          label?: string | null;
+          seatId?: number | null;
+          seatNumber?: string | null;
+          status?: 'AVAILABLE' | 'RESERVED' | 'MAINTENANCE' | 'INACTIVE' | null;
+          available?: boolean | null;
+          pricePerDay?: number | null;
+          pricePerMonth?: number | null;
+          direction?: Direction | null;
+        }[];
+      } | null;
+    }[];
   }[];
 }
 
-const SORT_PARAM: Record<NonNullable<StudyCentreFilters['sortBy']>, string | undefined> = {
-  // newest first, so halls vendors just published appear at the top (the backend default is by name)
+const SORT_PARAM: Record<NonNullable<StudyCentreFilters['sortBy']>, string> = {
   recommended: 'createdAt,desc',
+  newest: 'createdAt,desc',
+  // the server can't order by distance; nearby searches are sorted on the device
+  nearest: 'name,asc',
   priceLowToHigh: 'pricePerDay,asc',
   priceHighToLow: 'pricePerDay,desc',
 };
+
+export const PAGE_SIZE = 20;
+export const FEATURED_LIMIT = 5;
 
 function joinParts(parts: (string | null | undefined)[]): string {
   return parts.filter(Boolean).join(', ');
@@ -85,7 +119,17 @@ function toNullableNumber(value: number | null | undefined): number | null {
   return value == null ? null : Number(value);
 }
 
-function isOpen24x7(hours: StudyHallDetailResponse['operatingHours']): boolean {
+/** Great-circle distance in km. */
+export function distanceKm(from: { latitude: number; longitude: number }, to: { latitude: number; longitude: number }) {
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = rad(to.latitude - from.latitude);
+  const dLon = rad(to.longitude - from.longitude);
+  const a =
+    Math.sin(dLat / 2) ** 2 + Math.cos(rad(from.latitude)) * Math.cos(rad(to.latitude)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function isOpen24x7(hours: OperatingHours[]): boolean {
   if (hours.length !== 7) return false;
   return hours.every(
     (day) =>
@@ -95,7 +139,10 @@ function isOpen24x7(hours: StudyHallDetailResponse['operatingHours']): boolean {
   );
 }
 
-function fromSummary(hall: StudyHallSummaryResponse): StudyCentre {
+function fromSummary(hall: StudyHallSummaryResponse, origin?: { latitude: number; longitude: number }): StudyCentre {
+  const latitude = toNullableNumber(hall.latitude);
+  const longitude = toNullableNumber(hall.longitude);
+  const serverDistance = toNullableNumber(hall.distanceKm);
   return {
     id: String(hall.id),
     name: hall.name,
@@ -105,20 +152,31 @@ function fromSummary(hall: StudyHallSummaryResponse): StudyCentre {
     description: null,
     rules: null,
     imageUrl: hall.coverImageUrl,
+    images: hall.coverImageUrl ? [hall.coverImageUrl] : [],
     pricePerDay: Number(hall.pricePerDay),
     pricePerMonth: toNullableNumber(hall.pricePerMonth),
     totalSeats: hall.seatCount,
-    distanceKm: toNullableNumber(hall.distanceKm),
+    distanceKm:
+      serverDistance ??
+      (origin && latitude != null && longitude != null ? distanceKm(origin, { latitude, longitude }) : null),
+    latitude,
+    longitude,
     slotsLeft: null,
     isOpen24x7: false,
     amenities: hall.amenities,
     programs: hall.programs.map((program) => ({ id: program.programId, name: program.name })),
+    operatingHours: [],
+    contactPhone: null,
+    contactEmail: null,
+    vendorName: hall.vendorBusinessName,
+    createdAt: null,
   };
 }
 
 function fromDetail(hall: StudyHallDetailResponse, availability: AvailabilityResponse | null): StudyCentre {
-  const cover =
-    hall.images.find((image) => image.cover) ?? [...hall.images].sort((a, b) => a.displayOrder - b.displayOrder)[0];
+  const ordered = [...hall.images].sort(
+    (a, b) => Number(b.cover) - Number(a.cover) || a.displayOrder - b.displayOrder
+  );
   return {
     id: String(hall.id),
     name: hall.name,
@@ -127,38 +185,73 @@ function fromDetail(hall: StudyHallDetailResponse, availability: AvailabilityRes
     city: hall.city,
     description: hall.description,
     rules: hall.rules,
-    imageUrl: cover?.url ?? null,
+    imageUrl: ordered[0]?.url ?? null,
+    images: ordered.map((image) => image.url),
     pricePerDay: Number(hall.pricePerDay),
     pricePerMonth: toNullableNumber(hall.pricePerMonth),
     totalSeats: hall.totalSeats,
     distanceKm: null,
+    latitude: toNullableNumber(hall.latitude),
+    longitude: toNullableNumber(hall.longitude),
     slotsLeft: availability ? availability.availableSeats : null,
     isOpen24x7: isOpen24x7(hall.operatingHours),
     amenities: hall.amenities.map((amenity) => amenity.name),
     programs: hall.programs.map((program) => ({ id: program.programId, name: program.name })),
+    operatingHours: hall.operatingHours,
+    contactPhone: hall.contactPhone,
+    contactEmail: hall.contactEmail,
+    vendorName: hall.vendorBusinessName,
+    createdAt: hall.createdAt,
   };
 }
 
-/** GET /api/studyhalls (public). */
-export async function getStudyCentres(filters?: StudyCentreFilters): Promise<StudyCentre[]> {
-  const page = await request<PageResponse<StudyHallSummaryResponse>>('/api/studyhalls', {
+/**
+ * GET /api/studyhalls (public), one page. `origin` (the student's position) adds a distance to every
+ * hall that has coordinates, without restricting results the way a nearby search does.
+ */
+export async function getStudyCentrePage(
+  filters: StudyCentreFilters = {},
+  page = 0,
+  origin?: { latitude: number; longitude: number },
+  size = PAGE_SIZE
+): Promise<StudyCentrePage> {
+  const nearby = filters.latitude != null && filters.longitude != null;
+  // Distance order is worked out on the device, so it needs every candidate in one page.
+  const singlePage = nearby || filters.sortBy === 'nearest';
+  const body = await request<PageResponse<StudyHallSummaryResponse>>('/api/studyhalls', {
     auth: false,
     query: {
-      search: filters?.query?.trim(),
-      city: filters?.city,
-      programId: filters?.programId,
-      latitude: filters?.latitude,
-      longitude: filters?.longitude,
-      radiusKm: filters?.radiusKm,
-      sort: SORT_PARAM[filters?.sortBy ?? 'recommended'],
-      size: 100,
+      search: filters.query?.trim(),
+      city: filters.city,
+      programId: filters.programId,
+      latitude: filters.latitude,
+      longitude: filters.longitude,
+      radiusKm: filters.radiusKm,
+      sort: SORT_PARAM[filters.sortBy ?? 'recommended'],
+      page,
+      size: singlePage ? 100 : size,
     },
   });
-  const centres = page.content.map(fromSummary);
-  // Nearby searches list the closest first, whatever order the page came back in.
-  return filters?.latitude != null
-    ? centres.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity))
-    : centres;
+  const from = nearby ? { latitude: filters.latitude!, longitude: filters.longitude! } : origin;
+
+  // Nearby search found nothing: halls without coordinates can never match a radius, so show the
+  // student's own city instead (clearly labelled by the screen through matchedCity).
+  if (nearby && body.content.length === 0 && filters.nearCity) {
+    const { latitude, longitude, radiusKm, nearCity, ...rest } = filters;
+    const byCity = await getStudyCentrePage({ ...rest, city: nearCity }, 0, from, size);
+    return { ...byCity, matchedCity: byCity.items.length ? nearCity : null };
+  }
+
+  let items = body.content.map((hall) => fromSummary(hall, from));
+  if (singlePage) {
+    items = [...items].sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+  }
+  return { items, page: body.page, totalElements: body.totalElements, last: singlePage ? true : body.last };
+}
+
+/** First page only (kept for callers that need a short list). */
+export async function getStudyCentres(filters?: StudyCentreFilters): Promise<StudyCentre[]> {
+  return (await getStudyCentrePage(filters)).items;
 }
 
 /** GET /api/studyhalls/{id} + GET /api/studyhalls/{id}/availability (today). */
@@ -167,46 +260,87 @@ export async function getStudyCentreById(id: string): Promise<StudyCentre> {
     request<StudyHallDetailResponse>(`/api/studyhalls/${id}`, { auth: false }),
     request<AvailabilityResponse>(`/api/studyhalls/${id}/availability`, { auth: false }).catch(() => null),
   ]);
-  return fromDetail(hall, availability);
+  const centre = fromDetail(hall, availability);
+  coverCache.set(id, centre.imageUrl);
+  return centre;
+}
+
+const coverCache = new Map<string, string | null>();
+
+/** A hall's cover photo (cached for the session), e.g. for booking cards. */
+export async function getStudyCentreCoverImage(id: string): Promise<string | null> {
+  if (coverCache.has(id)) return coverCache.get(id) ?? null;
+  const hall = await request<StudyHallDetailResponse>(`/api/studyhalls/${id}`, { auth: false });
+  const cover = hall.images.find((image) => image.cover) ?? [...hall.images].sort((a, b) => a.displayOrder - b.displayOrder)[0];
+  coverCache.set(id, cover?.url ?? null);
+  return cover?.url ?? null;
+}
+
+function seatStatus(status: string | null | undefined, available: boolean | null | undefined): SeatStatus {
+  if (status === 'RESERVED') return 'BLOCKED';
+  if (status === 'MAINTENANCE' || status === 'INACTIVE') return 'UNAVAILABLE';
+  return status === 'AVAILABLE' && available === true ? 'AVAILABLE' : 'OCCUPIED';
 }
 
 /**
- * GET /api/studyhalls/{id}/seats?startDate=&endDate= — each block is a totalRows × totalColumns grid
- * with seats at their row and column; empty positions are aisles. Availability for the dates is
- * computed by the server; a seat is selectable only when its status is AVAILABLE and `available` is true.
+ * GET /api/studyhalls/{id}/layout?startDate=&endDate= — the hall exactly as the vendor laid it out: floors,
+ * blocks, seats, walkways, entrances, AC fixtures and seat facing. Availability for the dates is the server's.
  */
-export async function getSeatLayout(studyCentreId: string, startDate: string, endDate: string): Promise<LayoutBlock[]> {
-  const seatMap = await request<SeatMapResponse>(`/api/studyhalls/${studyCentreId}/seats`, {
+export async function getHallLayout(studyCentreId: string, startDate: string, endDate: string): Promise<LayoutFloor[]> {
+  const body = await request<HallLayoutResponse>(`/api/studyhalls/${studyCentreId}/layout`, {
     auth: false,
     query: { startDate, endDate },
   });
-  return seatMap.blocks
-    .filter((block) => block.totalRows > 0 && block.totalColumns > 0)
-    .map<LayoutBlock>((block) => ({
-      id: String(block.id),
-      name: block.name,
-      floorName: null,
-      rows: block.totalRows,
-      columns: block.totalColumns,
-      fixtures: [],
-      cells: block.seats.map<LayoutCell>((seat) => ({
-        row: seat.row,
-        column: seat.column,
-        type: 'SEAT',
-        label: null,
-        seat: {
-          id: String(seat.id),
-          label: seat.seatNumber,
-          row: seat.row,
-          column: seat.column,
-          blockId: String(block.id),
-          blockName: block.name,
-          status: seat.status === 'AVAILABLE' && seat.available === true ? 'AVAILABLE' : 'OCCUPIED',
-          pricePerDay: Number(seat.pricePerDay),
-          pricePerMonth: toNullableNumber(seat.pricePerMonth),
-        },
-      })),
-    }));
+  return [...body.floors]
+    .sort((a, b) => a.displayOrder - b.displayOrder || a.floorNumber - b.floorNumber)
+    .map<LayoutFloor>((floor) => ({
+      id: String(floor.id),
+      name: floor.name,
+      blocks: [...floor.blocks]
+        .sort((a, b) => a.displayOrder - b.displayOrder)
+        .filter((block) => block.layout && block.layout.rows > 0 && block.layout.columns > 0)
+        .map<LayoutBlock>((block) => {
+          const layout = block.layout!;
+          return {
+            id: String(block.id),
+            name: block.name,
+            floorName: floor.name,
+            rows: layout.rows,
+            columns: layout.columns,
+            fixtures: (layout.fixtures ?? []).map((fixture) => ({
+              type: fixture.type,
+              position: fixture.position,
+              offset: fixture.offset ?? null,
+              direction: fixture.direction ?? null,
+              label: fixture.label ?? null,
+            })),
+            cells: layout.cells.map<LayoutCell>((cell) => ({
+              row: cell.row,
+              column: cell.column,
+              type: cell.type,
+              label: cell.label ?? null,
+              direction: cell.direction ?? null,
+              seat:
+                cell.type === 'SEAT' && cell.seatId != null
+                  ? {
+                      id: String(cell.seatId),
+                      label: cell.seatNumber ?? '',
+                      row: cell.row,
+                      column: cell.column,
+                      blockId: String(block.id),
+                      blockName: block.name,
+                      floorName: floor.name,
+                      status: seatStatus(cell.status, cell.available),
+                      facing: cell.direction ?? null,
+                      pricePerDay: Number(cell.pricePerDay ?? 0),
+                      pricePerMonth: toNullableNumber(cell.pricePerMonth),
+                    }
+                  : null,
+            })),
+          };
+        }),
+    }))
+    .filter((floor) => floor.blocks.length > 0);
 }
 
 /** GET /api/programs (public) — exams/courses. */
@@ -214,8 +348,13 @@ export async function getPrograms(): Promise<Program[]> {
   return request<Program[]>('/api/programs', { auth: false });
 }
 
-/** Cities that have live study halls, worked out from GET /api/studyhalls (public). */
+/** GET /api/studyhalls/locations — cities with live halls; worked out from the hall list on older servers. */
 export async function getLocations(): Promise<StudyCentreLocation[]> {
+  try {
+    return await request<StudyCentreLocation[]>('/api/studyhalls/locations', { auth: false });
+  } catch (err) {
+    if (!(err instanceof ApiError) || (err.status !== 404 && err.status !== 400)) throw err;
+  }
   const page = await request<PageResponse<StudyHallSummaryResponse>>('/api/studyhalls', {
     auth: false,
     query: { size: 100 },

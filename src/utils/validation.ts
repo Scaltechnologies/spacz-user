@@ -37,3 +37,27 @@ export function validateRequired(value: string, fieldLabel: string): string | nu
   if (!value.trim()) return `${fieldLabel} is required`;
   return null;
 }
+
+/** "Email or phone number" field: a valid email, or a 10-digit mobile number (an optional +91 is allowed). */
+export function validateEmailOrPhone(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return 'Email or phone number is required';
+  if (trimmed.includes('@')) return validateEmail(trimmed);
+  const digits = trimmed.replace(/[\s-]/g, '').replace(/^\+91/, '');
+  if (!/^\d{10}$/.test(digits)) return 'Enter a valid email or 10-digit phone number';
+  return null;
+}
+
+/** Splits an "email or phone" value into the field the backend expects. */
+export function toEmailOrPhone(value: string): { email: string | null; phone: string | null } {
+  const trimmed = value.trim();
+  return trimmed.includes('@')
+    ? { email: trimmed.toLowerCase(), phone: null }
+    : { email: null, phone: trimmed.replace(/[\s-]/g, '') };
+}
+
+export function validatePin(value: string): string | null {
+  if (!value) return 'PIN is required';
+  if (!/^\d{4}$/.test(value)) return 'PIN must be exactly 4 digits';
+  return null;
+}

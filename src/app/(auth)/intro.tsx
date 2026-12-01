@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/Button';
 import { Colors } from '@/constants/colors';
 import { Radius, Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { createStyles } from '@/constants/theme';
 
 export default function IntroScreen() {
   return (
@@ -34,7 +35,7 @@ export default function IntroScreen() {
 
       <Button
         label="Login"
-        onPress={() => router.push('/(auth)/mobile-number')}
+        onPress={() => router.push('/(auth)/login')}
         icon={<Ionicons name="arrow-forward" size={18} color={Colors.white} />}
         style={styles.button}
       />
@@ -42,7 +43,7 @@ export default function IntroScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -101,4 +102,4 @@ const styles = StyleSheet.create({
   button: {
     marginBottom: Spacing.xl,
   },
-});
+}));

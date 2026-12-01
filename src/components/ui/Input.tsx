@@ -1,8 +1,9 @@
-import { StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native';
+import { Text, TextInput, TextInputProps, View } from 'react-native';
 
 import { Colors } from '@/constants/colors';
 import { Radius, Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { createStyles } from '@/constants/theme';
 
 interface InputProps extends TextInputProps {
   label?: string;
@@ -23,7 +24,7 @@ export function Input({ label, error, style, ...rest }: InputProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   container: {
     gap: Spacing.xxs,
   },
@@ -48,4 +49,4 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     color: Colors.error,
   },
-});
+}));

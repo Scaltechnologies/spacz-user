@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Pressable, ScrollView, Text } from 'react-native';
 
 import { Colors } from '@/constants/colors';
 import { Radius, Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { createStyles } from '@/constants/theme';
 
 interface FilterChipsProps {
   options: string[];
@@ -34,7 +35,7 @@ export function FilterChips({ options, selected, onSelect, leadingIcon }: Filter
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   scroll: {
     flexGrow: 0,
   },
@@ -66,4 +67,4 @@ const styles = StyleSheet.create({
     color: Colors.white,
     fontWeight: '600',
   },
-});
+}));

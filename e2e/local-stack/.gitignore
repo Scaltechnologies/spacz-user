@@ -1,0 +1,5 @@
+shots/
+ui_results.json
+last_run.json
+expiry_case.json
+__pycache__/

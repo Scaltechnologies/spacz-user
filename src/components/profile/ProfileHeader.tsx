@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { Colors } from '@/constants/colors';
 import { Radius, Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { createStyles } from '@/constants/theme';
 
 interface ProfileHeaderProps {
   name: string;
@@ -24,7 +25,7 @@ export function ProfileHeader({ name, verified }: ProfileHeaderProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   container: {
     alignItems: 'center',
     gap: Spacing.xs,
@@ -47,4 +48,4 @@ const styles = StyleSheet.create({
     ...Typography.h3,
     color: Colors.text,
   },
-});
+}));

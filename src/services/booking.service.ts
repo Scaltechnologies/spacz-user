@@ -1,14 +1,12 @@
-import { Config } from '@/constants/config';
 import { request } from '@/services/api';
+import * as studyCentreService from '@/services/studyCentre.service';
 import {
   Booking,
   BookingPlan,
   BookingQuote,
   BookingStatus,
   CreateBookingRequest,
-  DurationOption,
-  PaymentStatus,
-  Seat,
+  CreateGroupBookingRequest,
 } from '@/types/booking';
 import { PageResponse } from '@/types/common';
 import { addDays, addMonths, daysBetweenInclusive } from '@/utils/date';
@@ -33,18 +31,42 @@ interface BookingResponse {
   totalPrice: number;
   status: BookingStatus;
   holdExpiresAt: string | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
   createdAt: string;
+  groupReference?: string | null;
+  group?: {
+    reference: string;
+    primaryBookingId: number;
+    seats: { bookingId: number; bookingReference: string; seatId: number; seatNumber: string; status: BookingStatus; totalPrice: number }[];
+    baseAmount: number;
+    discountAmount: number;
+    platformCharges: number;
+    taxes: number;
+    totalPrice: number;
+  } | null;
+}
+
+interface GroupQuoteResponse {
+  plan: BookingPlan;
+  startDate: string;
+  endDate: string;
+  units: number;
+  seats: QuoteResponse[];
+  baseAmount: number;
+  discountAmount: number;
+  platformCharges: number;
+  taxes: number;
+  totalPrice: number;
+}
+
+interface QuoteResponse extends Omit<BookingQuote, 'seatNumber' | 'seats'> {
+  seatId: number;
+  seatNumber: string;
 }
 
 const money = (value: number | null | undefined) => Number(value ?? 0);
-
-const PAYMENT_STATUS: Record<BookingStatus, PaymentStatus> = {
-  PENDING: 'PENDING',
-  CONFIRMED: 'PAID',
-  COMPLETED: 'PAID',
-  CANCELLED: 'CANCELLED',
-  EXPIRED: 'EXPIRED',
-};
 
 function toBooking(booking: BookingResponse): Booking {
   return {
@@ -54,7 +76,9 @@ function toBooking(booking: BookingResponse): Booking {
     studyCentreName: booking.studyHallName,
     studyCentreLocation: booking.studyHallCity ?? '',
     studyCentreImageUrl: null,
-    seatNumbers: [booking.seatNumber],
+    seatNumbers: booking.group
+      ? booking.group.seats.filter((seat) => seat.status !== 'CANCELLED' && seat.status !== 'EXPIRED').map((seat) => seat.seatNumber)
+      : [booking.seatNumber],
     validFrom: booking.startDate,
     validTo: booking.endDate,
     plan: booking.plan,
@@ -67,44 +91,137 @@ function toBooking(booking: BookingResponse): Booking {
     taxes: money(booking.taxes),
     amount: money(booking.totalPrice),
     status: booking.status,
-    paymentStatus: PAYMENT_STATUS[booking.status],
     holdExpiresAt: booking.holdExpiresAt,
+    confirmedAt: booking.confirmedAt ?? null,
+    cancelledAt: booking.cancelledAt ?? null,
+    cancellationReason: booking.cancellationReason ?? null,
     createdAt: booking.createdAt,
+    groupReference: booking.groupReference ?? null,
+    group: booking.group
+      ? {
+          reference: booking.group.reference,
+          primaryBookingId: String(booking.group.primaryBookingId),
+          seats: booking.group.seats.map((seat) => ({
+            bookingId: String(seat.bookingId),
+            reference: seat.bookingReference,
+            seatId: String(seat.seatId),
+            seatNumber: seat.seatNumber,
+            status: seat.status,
+            totalPrice: money(seat.totalPrice),
+          })),
+          baseAmount: money(booking.group.baseAmount),
+          discountAmount: money(booking.group.discountAmount),
+          platformCharges: money(booking.group.platformCharges),
+          taxes: money(booking.group.taxes),
+          totalPrice: money(booking.group.totalPrice),
+        }
+      : null,
   };
 }
 
-/** POST /api/bookings — holds one seat (status PENDING until confirmed). */
+/** Cover photos of the halls the bookings are at (public hall details; one request per hall, cached). */
+async function withHallImages(bookings: Booking[]): Promise<Booking[]> {
+  const ids = [...new Set(bookings.map((booking) => booking.studyCentreId))];
+  const covers = new Map<string, string | null>();
+  await Promise.all(
+    ids.map(async (id) => {
+      covers.set(id, await studyCentreService.getStudyCentreCoverImage(id).catch(() => null));
+    })
+  );
+  return bookings.map((booking) => ({ ...booking, studyCentreImageUrl: covers.get(booking.studyCentreId) ?? null }));
+}
+
+/** POST /api/bookings/quote — the server's price (offer discount, platform charges, taxes). Holds nothing. */
+export async function getQuote(input: CreateBookingRequest): Promise<BookingQuote> {
+  const quote = await request<QuoteResponse>('/api/bookings/quote', { method: 'POST', body: input });
+  return {
+    seatNumber: quote.seatNumber,
+    plan: quote.plan,
+    startDate: quote.startDate,
+    endDate: quote.endDate,
+    units: quote.units,
+    unitPrice: money(quote.unitPrice),
+    baseAmount: money(quote.baseAmount),
+    discountAmount: money(quote.discountAmount),
+    offerTitle: quote.offerTitle,
+    platformCharges: money(quote.platformCharges),
+    taxes: money(quote.taxes),
+    totalPrice: money(quote.totalPrice),
+  };
+}
+
+/**
+ * POST /api/bookings/group/quote — the server's price for several seats booked together: per seat and in total.
+ * A first-booking-only offer discounts one seat, never all of them.
+ */
+export async function getGroupQuote(input: CreateGroupBookingRequest): Promise<BookingQuote> {
+  const quote = await request<GroupQuoteResponse>('/api/bookings/group/quote', { method: 'POST', body: input });
+  const offers = [...new Set(quote.seats.map((seat) => seat.offerTitle).filter(Boolean))];
+  return {
+    seatNumber: quote.seats.map((seat) => seat.seatNumber).join(', '),
+    seats: quote.seats.map((seat) => ({
+      seatId: String(seat.seatId),
+      seatNumber: seat.seatNumber,
+      unitPrice: money(seat.unitPrice),
+      totalPrice: money(seat.totalPrice),
+    })),
+    plan: quote.plan,
+    startDate: quote.startDate,
+    endDate: quote.endDate,
+    units: quote.units,
+    unitPrice: money(quote.seats[0]?.unitPrice),
+    baseAmount: money(quote.baseAmount),
+    discountAmount: money(quote.discountAmount),
+    offerTitle: offers.length ? offers.join(', ') : null,
+    platformCharges: money(quote.platformCharges),
+    taxes: money(quote.taxes),
+    totalPrice: money(quote.totalPrice),
+  };
+}
+
+/**
+ * POST /api/bookings/group — holds every seat (one PENDING booking each, all or none) for 10 minutes. Returns
+ * the primary booking with the whole group; one payment for any of its bookings pays for all seats.
+ */
+export async function createGroupBooking(input: CreateGroupBookingRequest): Promise<Booking> {
+  return toBooking(await request<BookingResponse>('/api/bookings/group', { method: 'POST', body: input }));
+}
+
+/** POST /api/bookings — holds one seat (status PENDING) for 10 minutes until it is paid or the hold expires. */
 export async function createBooking(input: CreateBookingRequest): Promise<Booking> {
   return toBooking(await request<BookingResponse>('/api/bookings', { method: 'POST', body: input }));
 }
 
-/** GET /api/bookings/me */
+/** GET /api/bookings/me, newest first, with each hall's cover photo. */
 export async function getMyBookings(status?: BookingStatus): Promise<Booking[]> {
   const page = await request<PageResponse<BookingResponse>>('/api/bookings/me', {
     query: { status, size: 100, sort: 'createdAt,desc' },
   });
-  return page.content.map(toBooking);
+  return withHallImages(page.content.map(toBooking));
 }
 
-/** GET /api/bookings/{id} */
-export async function getBookingById(id: string): Promise<Booking> {
-  return toBooking(await request<BookingResponse>(`/api/bookings/${id}`));
+/** GET /api/bookings/{id}, with the hall's cover photo. */
+export async function getBookingById(id: string, options: { withImage?: boolean } = {}): Promise<Booking> {
+  const booking = toBooking(await request<BookingResponse>(`/api/bookings/${id}`));
+  if (!options.withImage) return booking;
+  const [withImage] = await withHallImages([booking]);
+  return withImage;
 }
 
-/** POST /api/bookings/{id}/confirm — the backend's post-payment confirmation step. */
-export async function confirmBooking(id: string): Promise<Booking> {
-  if (!Config.features.payments) {
-    throw new Error(`Online payment is not available yet. Please contact ${Config.supportEmail} to complete this booking.`);
-  }
-  return toBooking(await request<BookingResponse>(`/api/bookings/${id}/confirm`, { method: 'POST' }));
-}
-
-/** POST /api/bookings/{id}/cancel */
+/** POST /api/bookings/{id}/cancel — releases the seat (PENDING, or CONFIRMED before its start date). */
 export async function cancelBooking(id: string, reason?: string): Promise<Booking> {
   return toBooking(
     await request<BookingResponse>(`/api/bookings/${id}/cancel`, { method: 'POST', body: { reason } })
   );
 }
+
+// ── Plans ───────────────────────────────────────────────────────────────────────────────────────────
+
+export const DAILY_OPTIONS = [1, 7, 15, 30] as const;
+export const MONTHLY_OPTIONS = [1, 3, 6] as const;
+/** The backend accepts 1–12 months; daily ranges are bounded only by sensible UI limits. */
+export const MAX_DAYS = 60;
+export const MAX_MONTHS = 12;
 
 export interface BookingPeriod {
   startDate: string;
@@ -113,71 +230,68 @@ export interface BookingPeriod {
   days: number;
 }
 
-/**
- * 15 days → DAILY range; 30 days → one calendar month (the MONTHLY plan's derived
- * end date, startDate + 1 month - 1 day), so the seat map is queried for the exact range booked.
- */
-export function getBookingPeriod(startDate: string, duration: DurationOption): BookingPeriod {
-  const endDate = duration === 30 ? addDays(addMonths(startDate, 1), -1) : addDays(startDate, duration - 1);
+/** DAILY: `units` days from the start date. MONTHLY: Java's startDate.plusMonths(units).minusDays(1). */
+export function getBookingPeriod(startDate: string, plan: BookingPlan, units: number): BookingPeriod {
+  const endDate = plan === 'MONTHLY' ? addDays(addMonths(startDate, units), -1) : addDays(startDate, units - 1);
   return { startDate, endDate, days: daysBetweenInclusive(startDate, endDate) };
-}
-
-type PricedSeat = Pick<Seat, 'pricePerDay' | 'pricePerMonth'>;
-
-/**
- * MONTHLY when a month is chosen and the seat offers monthly booking (the backend returns a
- * monthly price only then); otherwise DAILY. The price itself always comes from the backend.
- */
-export function planForSeat(seat: PricedSeat, duration: DurationOption): BookingPlan {
-  return duration === 30 && seat.pricePerMonth != null ? 'MONTHLY' : 'DAILY';
-}
-
-/**
- * Price shown before booking, from the seat's own prices. The API has no quote route, so the
- * total the server returns when the booking is created is the one that counts.
- */
-export function estimateQuote(
-  seat: PricedSeat & { label: string },
-  duration: DurationOption,
-  period: BookingPeriod
-): BookingQuote {
-  const plan = planForSeat(seat, duration);
-  const units = plan === 'MONTHLY' ? 1 : period.days;
-  const unitPrice = plan === 'MONTHLY' ? money(seat.pricePerMonth) : seat.pricePerDay;
-  const baseAmount = unitPrice * units;
-  return {
-    seatNumber: seat.label,
-    plan,
-    startDate: period.startDate,
-    endDate: period.endDate,
-    units,
-    unitPrice,
-    baseAmount,
-    discountAmount: 0,
-    offerTitle: null,
-    platformCharges: 0,
-    taxes: 0,
-    totalPrice: baseAmount,
-  };
 }
 
 export function buildBookingRequest(
   studyHallId: string,
-  seat: PricedSeat & { id: string },
-  duration: DurationOption,
-  period: BookingPeriod
+  seatId: string,
+  plan: BookingPlan,
+  units: number,
+  startDate: string
 ): CreateBookingRequest {
-  const plan = planForSeat(seat, duration);
+  const period = getBookingPeriod(startDate, plan, units);
   return {
     studyHallId: Number(studyHallId),
-    seatId: Number(seat.id),
+    seatId: Number(seatId),
     plan,
-    startDate: period.startDate,
-    ...(plan === 'MONTHLY' ? { months: 1 } : { endDate: period.endDate }),
+    startDate,
+    ...(plan === 'MONTHLY' ? { months: units } : { endDate: period.endDate }),
   };
 }
 
+/** Same as {@link buildBookingRequest} for several seats. */
+export function buildGroupBookingRequest(
+  studyHallId: string,
+  seatIds: string[],
+  plan: BookingPlan,
+  units: number,
+  startDate: string
+): CreateGroupBookingRequest {
+  const { seatId: _single, ...rest } = buildBookingRequest(studyHallId, seatIds[0], plan, units, startDate);
+  return { ...rest, seatIds: seatIds.map(Number) };
+}
+
+/** What the student pays for a booking: the whole group's total for a multi-seat booking. */
+export function payableAmount(booking: Booking): number {
+  return booking.group ? booking.group.totalPrice : booking.amount;
+}
+
+export function formatPlan(plan: BookingPlan, units: number): string {
+  if (plan === 'MONTHLY') return `${units} Month${units === 1 ? '' : 's'}`;
+  return `${units} Day${units === 1 ? '' : 's'}`;
+}
+
 export function formatBookingDuration(booking: Pick<Booking, 'plan' | 'units'>): string {
-  if (booking.plan === 'MONTHLY') return `${booking.units} Month${booking.units === 1 ? '' : 's'}`;
-  return `${booking.units} Day${booking.units === 1 ? '' : 's'}`;
+  return formatPlan(booking.plan, booking.units);
+}
+
+/** A booking the student can still use or still needs to act on. */
+export function isActiveBooking(booking: Booking, today: string): boolean {
+  return (booking.status === 'PENDING' || booking.status === 'CONFIRMED') && booking.validTo >= today;
+}
+
+/** The API cancels PENDING bookings, and CONFIRMED ones before their start date. */
+export function canCancel(booking: Booking, today: string): boolean {
+  return booking.status === 'PENDING' || (booking.status === 'CONFIRMED' && booking.validFrom > today);
+}
+
+/** A PENDING booking whose hold has not run out yet can still be paid. */
+export function isAwaitingPayment(booking: Booking, now = Date.now()): boolean {
+  return (
+    booking.status === 'PENDING' && (!booking.holdExpiresAt || new Date(booking.holdExpiresAt).getTime() > now)
+  );
 }

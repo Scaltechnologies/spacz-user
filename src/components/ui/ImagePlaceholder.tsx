@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { StyleProp, View, ViewStyle } from 'react-native';
 
 import { Colors } from '@/constants/colors';
 import { Radius } from '@/constants/spacing';
+import { createStyles } from '@/constants/theme';
 
 interface ImagePlaceholderProps {
   uri?: string | null;
@@ -29,7 +30,7 @@ export function ImagePlaceholder({ uri, icon = 'image-outline', style, borderRad
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   image: {
     width: '100%',
     height: '100%',
@@ -42,4 +43,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

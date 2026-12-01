@@ -1,8 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { Colors } from '@/constants/colors';
 import { Radius, Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { createStyles } from '@/constants/theme';
 
 interface SegmentedTabsProps<T extends string> {
   options: readonly T[];
@@ -36,7 +37,7 @@ export function SegmentedTabs<T extends string>({ options, selected, onSelect }:
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   container: {
     flexDirection: 'row',
     alignSelf: 'stretch',
@@ -68,4 +69,4 @@ const styles = StyleSheet.create({
   labelSelected: {
     color: Colors.white,
   },
-});
+}));

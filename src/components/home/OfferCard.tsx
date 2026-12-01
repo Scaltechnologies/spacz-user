@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { ImagePlaceholder } from '@/components/ui/ImagePlaceholder';
 import { Colors } from '@/constants/colors';
@@ -7,6 +7,7 @@ import { Typography } from '@/constants/typography';
 import { Offer } from '@/types/offer';
 import { formatDisplayDate } from '@/utils/date';
 import { formatCurrency } from '@/utils/formatting';
+import { createStyles } from '@/constants/theme';
 
 export function formatOfferDiscount(offer: Offer): string {
   return offer.discountType === 'PERCENTAGE'
@@ -41,9 +42,9 @@ export function OfferCard({ offer }: { offer: Offer }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   card: {
-    backgroundColor: Colors.primaryDark,
+    backgroundColor: Colors.brandDeep,
     borderRadius: Radius.lg,
     overflow: 'hidden',
   },
@@ -76,4 +77,4 @@ const styles = StyleSheet.create({
     color: Colors.white,
     marginTop: Spacing.xxs,
   },
-});
+}));

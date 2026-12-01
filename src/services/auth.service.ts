@@ -23,7 +23,7 @@ export async function verifyOtp(phone: string, code: string): Promise<AuthRespon
     return await request<AuthResponse>('/api/auth/otp/verify', { method: 'POST', body: { phone, code }, auth: false });
   } catch (err) {
     if (err instanceof ApiError && err.code === 'REGISTRATION_REQUIRED') return null;
-    throw err;
+    throw otpError(err);
   }
 }
 
@@ -43,17 +43,32 @@ async function loginToTestAccount(email: string, password: string): Promise<Auth
 }
 
 /** Registers a new student: the same verify call repeated with the same code plus role and name. */
+/**
+ * A 401 from OTP verify means a wrong or expired code, not an expired session (which is what the generic
+ * 401 message would otherwise say).
+ */
+function otpError(err: unknown): unknown {
+  if (err instanceof ApiError && err.status === 401) {
+    return new Error('That code is incorrect or has expired. Check the code or request a new one.');
+  }
+  return err;
+}
+
 export async function registerWithOtp(
   phone: string,
   code: string,
   firstName: string,
   lastName: string | null
 ): Promise<AuthResponse> {
-  return request<AuthResponse>('/api/auth/otp/verify', {
-    method: 'POST',
-    body: { phone, code, role: 'USER', firstName, lastName: lastName || undefined },
-    auth: false,
-  });
+  try {
+    return await request<AuthResponse>('/api/auth/otp/verify', {
+      method: 'POST',
+      body: { phone, code, role: 'USER', firstName, lastName: lastName || undefined },
+      auth: false,
+    });
+  } catch (err) {
+    throw otpError(err);
+  }
 }
 
 /** POST /api/auth/login — only used by the dev-only test login screen. */
@@ -75,6 +90,56 @@ export async function registerWithPassword(
   });
 }
 
+/** A 401 from PIN login means a wrong email/phone or PIN, not an expired session. */
+function pinError(err: unknown): unknown {
+  if (err instanceof ApiError && err.status === 401) {
+    return new Error('Incorrect email/phone or PIN. Please try again.');
+  }
+  return err;
+}
+
+/** POST /api/auth/pin/login. The account type is in the response (user.role). */
+export async function loginWithPin(identifier: string, pin: string): Promise<AuthResponse> {
+  try {
+    return await request<AuthResponse>('/api/auth/pin/login', {
+      method: 'POST',
+      body: { identifier: identifier.trim(), pin },
+      auth: false,
+    });
+  } catch (err) {
+    throw pinError(err);
+  }
+}
+
+/** POST /api/auth/pin/register: a new student account. The PIN is hashed by the server. */
+export async function registerWithPin(input: {
+  name: string;
+  email: string | null;
+  phone: string | null;
+  pin: string;
+}): Promise<AuthResponse> {
+  return request<AuthResponse>('/api/auth/pin/register', {
+    method: 'POST',
+    body: {
+      accountType: 'USER',
+      name: input.name.trim(),
+      email: input.email ?? undefined,
+      phone: input.phone ?? undefined,
+      pin: input.pin,
+    },
+    auth: false,
+  });
+}
+
 export async function logout(refreshToken: string): Promise<void> {
   await request<void>('/api/auth/logout', { method: 'POST', body: { refreshToken }, auth: false });
+}
+
+/**
+ * DELETE /api/auth/me — permanently closes the student's account: the profile and identity documents are
+ * erased, the phone number is released and every session is signed out. Bookings and payments remain only
+ * as anonymous financial records.
+ */
+export async function deleteAccount(): Promise<void> {
+  await request<void>('/api/auth/me', { method: 'DELETE' });
 }

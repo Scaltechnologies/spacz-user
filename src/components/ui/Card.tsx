@@ -1,8 +1,8 @@
-import { StyleSheet, View, ViewProps } from 'react-native';
+import { View, ViewProps } from 'react-native';
 
 import { Colors } from '@/constants/colors';
 import { Radius, Spacing } from '@/constants/spacing';
-import { Shadow } from '@/constants/theme';
+import { createStyles, Shadow } from '@/constants/theme';
 
 interface CardProps extends ViewProps {
   noPadding?: boolean;
@@ -12,7 +12,7 @@ export function Card({ style, noPadding, ...rest }: CardProps) {
   return <View style={[styles.card, noPadding ? undefined : styles.padding, style]} {...rest} />;
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   card: {
     backgroundColor: Colors.background,
     borderRadius: Radius.lg,
@@ -23,4 +23,4 @@ const styles = StyleSheet.create({
   padding: {
     padding: Spacing.md,
   },
-});
+}));

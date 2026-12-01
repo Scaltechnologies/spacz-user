@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { ScreenContainer } from '@/components/common/ScreenContainer';
 import { LegalDocument } from '@/components/common/LegalDocument';
@@ -7,6 +7,7 @@ import { Colors } from '@/constants/colors';
 import { Config } from '@/constants/config';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { createStyles } from '@/constants/theme';
 
 const FAQS = [
   {
@@ -15,7 +16,7 @@ const FAQS = [
   },
   {
     heading: 'How do I cancel a booking?',
-    body: 'Go to My Bookings, open the booking, and contact support to process a cancellation or refund.',
+    body: 'Go to My Bookings, open the booking and tap Cancel booking. Refunds are temporarily unavailable in the app (coming soon); contact support for help with a payment.',
   },
   {
     heading: 'My payment is pending, what do I do?',
@@ -35,7 +36,7 @@ export default function HelpCenterScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   contactRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -46,4 +47,4 @@ const styles = StyleSheet.create({
     ...Typography.bodyBold,
     color: Colors.primary,
   },
-});
+}));

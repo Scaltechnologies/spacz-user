@@ -1,6 +1,6 @@
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/Button';
@@ -14,6 +14,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePrograms } from '@/hooks/useStudyCentres';
 import { errorMessage } from '@/services/api';
 import { parseDisplayDate, validateFullName } from '@/utils/validation';
+import { createStyles } from '@/constants/theme';
 
 export default function RegisterScreen() {
   const { pendingPhoneNumber, completeRegistration, isSubmitting } = useAuth();
@@ -101,7 +102,7 @@ export default function RegisterScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -160,4 +161,4 @@ const styles = StyleSheet.create({
     marginHorizontal: Spacing.lg,
     marginBottom: Spacing.xl,
   },
-});
+}));

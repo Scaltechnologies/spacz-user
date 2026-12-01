@@ -1,0 +1,17 @@
+import time, spacz
+from spacz import call, ApiError
+ph, tok, auth = spacz.new_student("DeleteMe2")
+me = call("GET", "/api/users/me", token=tok)
+call("DELETE", "/api/auth/me", token=tok)
+print("second DELETE with stale access token ->", end=" ")
+try: call("DELETE", "/api/auth/me", token=tok); print("204 (idempotent)")
+except ApiError as e: print(e.status, e.code)
+v = spacz.otp_login(spacz.phone(), "Ven", role="VENDOR")
+try: call("DELETE", "/api/auth/me", token=v["accessToken"]); print("FAIL vendor deleted")
+except ApiError as e: print("vendor delete ->", e.status, e.code)
+try: call("DELETE", "/api/auth/me"); print("FAIL anon")
+except ApiError as e: print("anonymous delete ->", e.status)
+time.sleep(31)
+a2 = spacz.otp_login(ph, "Again")
+me2 = call("GET", "/api/users/me", token=a2["accessToken"])
+print("same phone registers again as new account:", me2["userId"] != me["userId"], me2["firstName"], me2["phone"][-4:])

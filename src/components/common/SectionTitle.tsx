@@ -1,8 +1,9 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { Colors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { createStyles } from '@/constants/theme';
 
 interface SectionTitleProps {
   title: string;
@@ -23,7 +24,7 @@ export function SectionTitle({ title, action, onActionPress }: SectionTitleProps
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -38,4 +39,4 @@ const styles = StyleSheet.create({
     ...Typography.captionBold,
     color: Colors.primary,
   },
-});
+}));

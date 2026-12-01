@@ -45,7 +45,9 @@
         {
           "photosPermission": "SPACZ needs access to your photos to upload your Aadhaar documents."
         }
-      ]
+      ],
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

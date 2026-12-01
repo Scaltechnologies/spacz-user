@@ -1,6 +1,6 @@
 import { Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AuthHeader } from '@/components/auth/AuthHeader';
@@ -14,6 +14,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { errorMessage } from '@/services/api';
 import { maskPhoneNumber } from '@/utils/formatting';
 import { validateOtp } from '@/utils/validation';
+import { createStyles } from '@/constants/theme';
 
 export default function OtpScreen() {
   const { pendingPhoneNumber, otpRequest, confirmOtp, sendOtp, isSubmitting } = useAuth();
@@ -106,7 +107,7 @@ export default function OtpScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -137,4 +138,4 @@ const styles = StyleSheet.create({
   button: {
     marginBottom: Spacing.xl,
   },
-});
+}));

@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { Divider } from '@/components/ui/Divider';
 import { Colors } from '@/constants/colors';
@@ -6,6 +6,7 @@ import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { BookingQuote } from '@/types/booking';
 import { formatCurrency } from '@/utils/formatting';
+import { createStyles } from '@/constants/theme';
 
 interface PriceBreakupCardProps {
   seatNumbers: string[];
@@ -24,11 +25,16 @@ export function PriceBreakupCard({ seatNumbers, quote }: PriceBreakupCardProps) 
       <View style={styles.headerRow}>
         <Text style={styles.seatLabel}>{seatNumbers.join(', ')}</Text>
         <Text style={styles.seatSubtitle}>
-          {unitLabel} x {formatCurrency(quote.unitPrice)}
+          {seatNumbers.length > 1 ? `${seatNumbers.length} seats · ${unitLabel} each` : `${unitLabel} x ${formatCurrency(quote.unitPrice)}`}
         </Text>
       </View>
       <Divider style={styles.divider} />
-      <Row label="Seat price" value={formatCurrency(quote.baseAmount)} />
+      {quote.seats && quote.seats.length > 1 ? (
+        quote.seats.map((seat) => (
+          <Row key={seat.seatId} label={`Seat ${seat.seatNumber}`} value={`${unitLabel} x ${formatCurrency(seat.unitPrice)}`} muted />
+        ))
+      ) : null}
+      <Row label={seatNumbers.length > 1 ? 'Seat price (all seats)' : 'Seat price'} value={formatCurrency(quote.baseAmount)} />
       <Row
         label={quote.offerTitle ? `Discount (${quote.offerTitle})` : 'Discount'}
         value={`-${formatCurrency(quote.discountAmount)}`}
@@ -51,7 +57,7 @@ function Row({ label, value, bold, muted }: { label: string; value: string; bold
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   container: {
     gap: Spacing.xs,
   },
@@ -95,4 +101,4 @@ const styles = StyleSheet.create({
   rowValueMuted: {
     color: Colors.textMuted,
   },
-});
+}));

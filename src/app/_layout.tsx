@@ -4,12 +4,15 @@ import {
   Montserrat_700Bold,
   useFonts,
 } from '@expo-google-fonts/montserrat';
-import { Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
 
 import { Loader } from '@/components/ui/Loader';
+import { Colors } from '@/constants/colors';
 import { useAuthStore } from '@/store/authStore';
+import { useThemeStore } from '@/store/themeStore';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -22,11 +25,15 @@ export default function RootLayout() {
     Montserrat_700Bold,
   });
   const [splashHidden, setSplashHidden] = useState(false);
-  const isReady = isHydrated && (fontsLoaded || !!fontsError);
+  const hydrateTheme = useThemeStore((state) => state.hydrate);
+  const themeHydrated = useThemeStore((state) => state.isHydrated);
+  const scheme = useThemeStore((state) => state.scheme);
+  const isReady = isHydrated && themeHydrated && (fontsLoaded || !!fontsError);
 
   useEffect(() => {
+    hydrateTheme();
     hydrate();
-  }, [hydrate]);
+  }, [hydrate, hydrateTheme]);
 
   useEffect(() => {
     if (isReady && !splashHidden) {
@@ -40,14 +47,32 @@ export default function RootLayout() {
     return <Loader fullScreen />;
   }
 
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const navigationTheme = {
+    ...base,
+    colors: {
+      ...base.colors,
+      primary: Colors.primary,
+      background: Colors.background,
+      card: Colors.background,
+      text: Colors.text,
+      border: Colors.border,
+      notification: Colors.error,
+    },
+  };
+
+  // Keyed by the scheme: a theme change re-renders every screen with the new palette (see constants/theme.ts).
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="(auth)" />
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="study-centre" />
-      <Stack.Screen name="bookings" />
-      <Stack.Screen name="profile" />
-      <Stack.Screen name="offers" />
-    </Stack>
+    <ThemeProvider value={navigationTheme}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <Stack key={scheme} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background } }}>
+        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="study-centre" />
+        <Stack.Screen name="bookings" />
+        <Stack.Screen name="profile" />
+        <Stack.Screen name="offers" />
+      </Stack>
+    </ThemeProvider>
   );
 }

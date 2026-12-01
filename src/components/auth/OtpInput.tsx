@@ -1,9 +1,10 @@
 import { useRef } from 'react';
-import { StyleSheet, TextInput, type TextInputInstance, View } from 'react-native';
+import { TextInput, type TextInputInstance, View } from 'react-native';
 
 import { Colors } from '@/constants/colors';
 import { Radius, Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { createStyles } from '@/constants/theme';
 
 interface OtpInputProps {
   value: string;
@@ -67,7 +68,7 @@ export function OtpInput({ value, onChange, length = 6 }: OtpInputProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   row: {
     flexDirection: 'row',
     gap: Spacing.xs,
@@ -86,4 +87,4 @@ const styles = StyleSheet.create({
   boxFilled: {
     borderColor: Colors.primary,
   },
-});
+}));

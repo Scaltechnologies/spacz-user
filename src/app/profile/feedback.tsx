@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 
 import { ScreenContainer } from '@/components/common/ScreenContainer';
 import { RatingStars } from '@/components/ui/RatingStars';
@@ -13,6 +13,7 @@ import * as profileService from '@/services/profile.service';
 import { AsyncStatus } from '@/types/common';
 import { FeedbackItem } from '@/types/user';
 import { formatDisplayDate } from '@/utils/date';
+import { createStyles } from '@/constants/theme';
 
 const MAX_COMMENT_LENGTH = 1000;
 
@@ -113,7 +114,7 @@ export default function FeedbackScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   subtitle: {
     ...Typography.body,
     color: Colors.textSecondary,
@@ -177,4 +178,4 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     color: Colors.textMuted,
   },
-});
+}));
