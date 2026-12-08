@@ -1,4 +1,8 @@
+import { File } from 'expo-file-system';
+import { Platform } from 'react-native';
+
 import { request } from '@/services/api';
+import { mediaUrl } from '@/utils/mediaUrl';
 import { PageResponse } from '@/types/common';
 import {
   FeedbackItem,
@@ -18,7 +22,8 @@ export function toUser(profile: UserProfile): User {
     dateOfBirth: profile.dateOfBirth,
     city: profile.city,
     state: profile.state,
-    avatarUrl: profile.profileImageUrl,
+    avatarUrl: mediaUrl(profile.profileImageUrl),
+    spaczId: profile.spaczId ?? null,
     isRegistered: true,
     profile,
   };
@@ -35,7 +40,7 @@ function emptyToNull(value: string | undefined | null): string | null {
 }
 
 function toUpdateRequest(profile: UserProfile): UpdateUserProfileRequest {
-  const { id, userId, email, createdAt, updatedAt, ...editable } = profile;
+  const { id, userId, email, spaczId, createdAt, updatedAt, ...editable } = profile;
   return editable;
 }
 
@@ -107,4 +112,25 @@ export async function submitFeedback(input: FeedbackInput): Promise<FeedbackItem
 export async function getMyFeedback(): Promise<FeedbackItem[]> {
   const page = await request<PageResponse<FeedbackItem>>('/api/users/me/feedback', { query: { size: 20 } });
   return page.content;
+}
+
+/** Must match user-service spacz.storage.max-file-bytes. */
+export const MAX_PHOTO_BYTES = 1.5 * 1024 * 1024;
+
+/** PUT /api/users/me/photo (multipart, part "file") — JPEG or PNG; replaces any previous photo. */
+export async function uploadPhoto(image: { uri: string; fileName: string }): Promise<User> {
+  const form = new FormData();
+  if (Platform.OS === 'web') {
+    const blob = await (await fetch(image.uri)).blob();
+    form.append('file', blob, image.fileName);
+  } else {
+    // expo/fetch only encodes Blob-like parts; an expo-file-system File is one (see document.service).
+    form.append('file', new File(image.uri) as unknown as Blob, image.fileName);
+  }
+  return toUser(await request<UserProfile>('/api/users/me/photo', { method: 'PUT', body: form }));
+}
+
+/** DELETE /api/users/me/photo */
+export async function removePhoto(): Promise<User> {
+  return toUser(await request<UserProfile>('/api/users/me/photo', { method: 'DELETE' }));
 }

@@ -9,12 +9,19 @@ interface UserDocumentResponse {
   verificationStatus: DocumentItem['verificationStatus'];
   uploadedAt: string;
   fileUrl: string;
+  reviewNote?: string | null;
+  reviewedAt?: string | null;
 }
 
 /** Document slots shown on My Documents, in display order. */
-const DOCUMENT_SLOTS: { type: DocumentType; label: string }[] = [
-  { type: 'AADHAAR_FRONT', label: 'Aadhaar Front' },
-  { type: 'AADHAAR_BACK', label: 'Aadhaar Back' },
+export const DOCUMENT_SLOTS: { type: DocumentType; label: string; primary: boolean; hint: string }[] = [
+  { type: 'AADHAAR_FRONT', label: 'Aadhaar (front)', primary: true, hint: 'Side with your photo and name' },
+  { type: 'AADHAAR_BACK', label: 'Aadhaar (back)', primary: true, hint: 'Side with your address' },
+  { type: 'PAN_CARD', label: 'PAN card', primary: false, hint: 'Front side' },
+  { type: 'DRIVING_LICENCE', label: 'Driving licence', primary: false, hint: 'Front side with your photo' },
+  { type: 'PASSPORT', label: 'Passport', primary: false, hint: 'Photo page' },
+  { type: 'VOTER_ID', label: 'Voter ID', primary: false, hint: 'Front side with your photo' },
+  { type: 'COLLEGE_ID', label: 'College / school ID', primary: false, hint: 'Valid student ID card' },
 ];
 
 /** Must match user-service spacz.storage.max-file-bytes. */
@@ -24,9 +31,13 @@ function toItem(slot: (typeof DOCUMENT_SLOTS)[number], uploaded?: UserDocumentRe
   return {
     type: slot.type,
     label: slot.label,
+    primary: slot.primary,
+    hint: slot.hint,
     uploaded: !!uploaded,
     uploadedAt: uploaded?.uploadedAt ?? null,
     verificationStatus: uploaded?.verificationStatus ?? null,
+    reviewNote: uploaded?.reviewNote ?? null,
+    reviewedAt: uploaded?.reviewedAt ?? null,
     fileUrl: uploaded?.fileUrl ?? null,
   };
 }
@@ -57,7 +68,7 @@ export async function uploadDocument(type: DocumentType, image: PickedImage): Pr
     form.append('file', new File(image.uri) as unknown as Blob, image.fileName);
   }
   const saved = await request<UserDocumentResponse>(`/api/users/me/documents/${type}`, { method: 'PUT', body: form });
-  const slot = DOCUMENT_SLOTS.find((item) => item.type === type) ?? { type, label: type };
+  const slot = DOCUMENT_SLOTS.find((item) => item.type === type) ?? { type, label: type, primary: false, hint: '' };
   return toItem(slot, saved);
 }
 

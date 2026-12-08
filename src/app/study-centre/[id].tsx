@@ -10,6 +10,7 @@ import { BannerCarousel } from '@/components/home/BannerCarousel';
 import { OfferCard } from '@/components/home/OfferCard';
 import { ScreenContainer } from '@/components/common/ScreenContainer';
 import { ImageGallery } from '@/components/study-centre/ImageGallery';
+import { ImagePlaceholder } from '@/components/ui/ImagePlaceholder';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
@@ -21,16 +22,32 @@ import { errorMessage } from '@/services/api';
 import * as bannerService from '@/services/banner.service';
 import * as offerService from '@/services/offer.service';
 import * as studyCentreService from '@/services/studyCentre.service';
+import { recordView } from '@/services/recentlyViewed.service';
 import { useBookingStore } from '@/store/bookingStore';
 import { Banner } from '@/types/banner';
 import { AsyncStatus } from '@/types/common';
 import { Offer } from '@/types/offer';
-import { DayOfWeek, StudyCentre } from '@/types/studyCentre';
-import { dayOfWeek, formatClockTime, todayIso } from '@/utils/date';
+import { StudyCentre } from '@/types/studyCentre';
+import { dayOfWeek, groupOperatingHours, todayIso } from '@/utils/date';
 import { formatCurrency } from '@/utils/formatting';
 import { createStyles } from '@/constants/theme';
 
-const DAYS: DayOfWeek[] = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+/** Small icons for common amenity names; anything else gets a generic check mark. */
+function amenityIcon(name: string): keyof typeof Ionicons.glyphMap {
+  const n = name.toLowerCase();
+  if (n.includes('cctv') || n.includes('camera')) return 'videocam-outline';
+  if (n.includes('wifi') || n.includes('wi-fi') || n.includes('internet')) return 'wifi-outline';
+  if (/\bac\b|air.?condition/.test(n)) return 'snow-outline';
+  if (n.includes('power') || n.includes('charg') || n.includes('socket')) return 'flash-outline';
+  if (n.includes('water')) return 'water-outline';
+  if (n.includes('locker')) return 'lock-closed-outline';
+  if (n.includes('park')) return 'car-outline';
+  if (n.includes('wash') || n.includes('toilet') || n.includes('restroom')) return 'man-outline';
+  if (n.includes('library') || n.includes('book')) return 'library-outline';
+  if (n.includes('coffee') || n.includes('tea') || n.includes('cafe') || n.includes('pantry')) return 'cafe-outline';
+  if (n.includes('light')) return 'bulb-outline';
+  return 'checkmark-circle-outline';
+}
 
 function directionsUrl(centre: StudyCentre): string {
   const destination =
@@ -61,6 +78,7 @@ export default function StudyCentreDetailsScreen() {
       .then((result) => {
         setStudyCentre(result);
         setStatus('success');
+        recordView(result);
       })
       .catch((err) => {
         setError(errorMessage(err, 'Failed to load study centre'));
@@ -124,14 +142,25 @@ export default function StudyCentreDetailsScreen() {
   }
 
   const today = dayOfWeek(todayIso());
-  const hours = [...studyCentre.operatingHours].sort((a, b) => DAYS.indexOf(a.dayOfWeek) - DAYS.indexOf(b.dayOfWeek));
+  const hourGroups = groupOperatingHours(studyCentre.operatingHours);
+  const links = [
+    { key: 'instagram', icon: 'logo-instagram' as const, label: 'Instagram', url: studyCentre.vendorLinks?.instagramUrl },
+    { key: 'linkedin', icon: 'logo-linkedin' as const, label: 'LinkedIn', url: studyCentre.vendorLinks?.linkedinUrl },
+    { key: 'website', icon: 'globe-outline' as const, label: 'Website', url: studyCentre.vendorLinks?.websiteUrl },
+  ].filter((link): link is typeof link & { url: string } => !!link.url);
   const soldOut = studyCentre.slotsLeft === 0;
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         <View>
-          <ImageGallery images={studyCentre.images} />
+          {studyCentre.images.length > 0 || !studyCentre.bannerUrl ? (
+            <ImageGallery images={studyCentre.images} />
+          ) : (
+            <View style={styles.bannerOnly}>
+              <ImagePlaceholder uri={studyCentre.bannerUrl} icon="business-outline" borderRadius={0} accessibilityLabel={`${studyCentre.name} banner`} />
+            </View>
+          )}
           <View style={styles.imageHeader}>
             <BackButton />
           </View>
@@ -147,9 +176,21 @@ export default function StudyCentreDetailsScreen() {
         </View>
 
         <View style={styles.content}>
-          <Text style={styles.name} accessibilityRole="header">
-            {studyCentre.name}
-          </Text>
+          <View style={styles.titleRow}>
+            {studyCentre.logoUrl ? (
+              <View style={styles.logo}>
+                <ImagePlaceholder uri={studyCentre.logoUrl} icon="business-outline" borderRadius={Radius.md} fit="cover" accessibilityLabel={`${studyCentre.name} logo`} />
+              </View>
+            ) : null}
+            <Text style={[styles.name, styles.flex]} accessibilityRole="header">
+              {studyCentre.name}
+            </Text>
+          </View>
+          {studyCentre.images.length > 0 && studyCentre.bannerUrl ? (
+            <View style={styles.bannerStrip}>
+              <ImagePlaceholder uri={studyCentre.bannerUrl} icon="image-outline" borderRadius={Radius.lg} accessibilityLabel={`${studyCentre.name} banner`} />
+            </View>
+          ) : null}
           <View style={styles.addressRow}>
             <Ionicons name="location-outline" size={16} color={Colors.textSecondary} />
             <Text style={styles.address}>{studyCentre.fullAddress || 'Address not provided'}</Text>
@@ -164,6 +205,22 @@ export default function StudyCentreDetailsScreen() {
               <QuickAction icon="mail-outline" label="Email" onPress={() => open(`mailto:${studyCentre.contactEmail}`)} />
             ) : null}
           </View>
+          {links.length > 0 ? (
+            <View style={styles.socialRow}>
+              {links.map((link) => (
+                <Pressable
+                  key={link.key}
+                  onPress={() => open(link.url)}
+                  accessibilityRole="link"
+                  accessibilityLabel={`Open ${link.label}`}
+                  hitSlop={6}
+                  style={({ pressed }) => [styles.social, pressed && styles.pressed]}>
+                  <Ionicons name={link.icon} size={16} color={Colors.textSecondary} />
+                  <Text style={styles.socialLabel}>{link.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
           {linkError ? <Text style={styles.linkError}>{linkError}</Text> : null}
 
           <View style={styles.priceCard}>
@@ -216,30 +273,33 @@ export default function StudyCentreDetailsScreen() {
             <Section title="Amenities">
               <View style={styles.chips}>
                 {studyCentre.amenities.map((amenity) => (
-                  <Badge key={amenity} label={amenity} tone="neutral" />
+                  <View key={amenity} style={styles.amenity}>
+                    <Ionicons name={amenityIcon(amenity)} size={14} color={Colors.primary} />
+                    <Text style={styles.amenityLabel} numberOfLines={1}>
+                      {amenity}
+                    </Text>
+                  </View>
                 ))}
               </View>
             </Section>
           ) : null}
 
           <Section title="Opening hours">
-            {hours.length === 0 ? (
+            {studyCentre.operatingHours.length === 0 ? (
               <Text style={styles.body}>Opening hours have not been published. Please contact the study center.</Text>
             ) : studyCentre.isOpen24x7 ? (
               <Text style={styles.body}>Open 24 hours, every day.</Text>
             ) : (
               <View style={styles.hours}>
-                {hours.map((day) => {
-                  const isToday = day.dayOfWeek === today;
+                {hourGroups.map((group) => {
+                  const isToday = group.days.includes(today);
                   return (
-                    <View key={day.dayOfWeek} style={[styles.hourRow, isToday && styles.hourRowToday]}>
+                    <View key={group.label} style={[styles.hourRow, isToday && styles.hourRowToday]}>
                       <Text style={[styles.hourDay, isToday && styles.hourToday]}>
-                        {day.dayOfWeek.charAt(0) + day.dayOfWeek.slice(1, 3).toLowerCase()}
+                        {group.label}
                         {isToday ? ' (today)' : ''}
                       </Text>
-                      <Text style={[styles.hourTime, day.closed && styles.closed, isToday && styles.hourToday]}>
-                        {day.closed ? 'Closed' : `${formatClockTime(day.openTime)} – ${formatClockTime(day.closeTime)}`}
-                      </Text>
+                      <Text style={[styles.hourTime, group.closed && styles.closed, isToday && styles.hourToday]}>{group.hours}</Text>
                     </View>
                   );
                 })}
@@ -343,6 +403,64 @@ const styles = createStyles(() => ({
     ...Typography.h2,
     color: Colors.text,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  logo: {
+    width: 48,
+    height: 48,
+    borderRadius: Radius.md,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  bannerOnly: {
+    height: 220,
+  },
+  bannerStrip: {
+    height: 110,
+    borderRadius: Radius.lg,
+    overflow: 'hidden',
+    marginTop: Spacing.xs,
+  },
+  socialRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.xs,
+  },
+  social: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 6,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  socialLabel: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+  },
+  amenity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    maxWidth: '100%',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.surfaceAlt,
+  },
+  amenityLabel: {
+    ...Typography.small,
+    color: Colors.text,
+    flexShrink: 1,
+  },
   addressRow: {
     flexDirection: 'row',
     gap: Spacing.xxs,
@@ -432,6 +550,8 @@ const styles = createStyles(() => ({
   hourDay: {
     ...Typography.caption,
     color: Colors.textSecondary,
+    flexShrink: 1,
+    marginRight: Spacing.sm,
   },
   hourTime: {
     ...Typography.caption,

@@ -49,5 +49,6 @@ export async function removeItem(key: string): Promise<void> {
 export const StorageKeys = {
   authToken: 'spacz.auth.token',
   refreshToken: 'spacz.auth.refreshToken',
+  recentlyViewed: 'spacz.recentlyViewed',
 } as const;
 

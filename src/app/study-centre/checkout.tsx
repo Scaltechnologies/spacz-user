@@ -136,7 +136,7 @@ export default function CheckoutScreen() {
             label={seatCount === 1 ? 'Choose a seat again' : 'Choose seats again'}
             onPress={() => {
               useBookingStore.getState().clearSeats();
-              if (bookingId || !store.studyCentreId) router.replace('/(tabs)/study-centre');
+              if (bookingId || !store.studyCentreId) router.replace('/study-centre');
               else router.back();
             }}
           />

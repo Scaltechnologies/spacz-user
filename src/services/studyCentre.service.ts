@@ -1,7 +1,9 @@
 import { ApiError, request } from '@/services/api';
+import { mediaUrl } from '@/utils/mediaUrl';
 import { Direction, LayoutBlock, LayoutCell, LayoutCellType, LayoutFixture, LayoutFloor, SeatStatus } from '@/types/booking';
 import { PageResponse } from '@/types/common';
 import {
+  VendorLinks,
   OperatingHours,
   Program,
   StudyCentre,
@@ -28,6 +30,7 @@ interface StudyHallSummaryResponse {
   pricePerDay: number;
   pricePerMonth: number | null;
   coverImageUrl: string | null;
+  logoUrl?: string | null;
   amenities: string[];
   programs: ProgramRef[];
   seatCount: number;
@@ -51,6 +54,9 @@ interface StudyHallDetailResponse {
   pricePerDay: number;
   pricePerMonth: number | null;
   images: { id: number; url: string; displayOrder: number; cover: boolean }[];
+  logoUrl?: string | null;
+  bannerUrl?: string | null;
+  vendorLinks?: VendorLinks | null;
   amenities: { id: number; name: string }[];
   programs: ProgramRef[];
   operatingHours: OperatingHours[];
@@ -151,8 +157,11 @@ function fromSummary(hall: StudyHallSummaryResponse, origin?: { latitude: number
     city: hall.city,
     description: null,
     rules: null,
-    imageUrl: hall.coverImageUrl,
-    images: hall.coverImageUrl ? [hall.coverImageUrl] : [],
+    imageUrl: mediaUrl(hall.coverImageUrl),
+    images: hall.coverImageUrl ? [mediaUrl(hall.coverImageUrl)!] : [],
+    logoUrl: mediaUrl(hall.logoUrl),
+    bannerUrl: null,
+    vendorLinks: null,
     pricePerDay: Number(hall.pricePerDay),
     pricePerMonth: toNullableNumber(hall.pricePerMonth),
     totalSeats: hall.seatCount,
@@ -185,8 +194,11 @@ function fromDetail(hall: StudyHallDetailResponse, availability: AvailabilityRes
     city: hall.city,
     description: hall.description,
     rules: hall.rules,
-    imageUrl: ordered[0]?.url ?? null,
-    images: ordered.map((image) => image.url),
+    imageUrl: mediaUrl(ordered[0]?.url),
+    images: ordered.map((image) => mediaUrl(image.url)).filter((u): u is string => !!u),
+    logoUrl: mediaUrl(hall.logoUrl),
+    bannerUrl: mediaUrl(hall.bannerUrl),
+    vendorLinks: hall.vendorLinks ?? null,
     pricePerDay: Number(hall.pricePerDay),
     pricePerMonth: toNullableNumber(hall.pricePerMonth),
     totalSeats: hall.totalSeats,
@@ -224,6 +236,7 @@ export async function getStudyCentrePage(
       search: filters.query?.trim(),
       city: filters.city,
       programId: filters.programId,
+      categoryId: filters.categoryId,
       latitude: filters.latitude,
       longitude: filters.longitude,
       radiusKm: filters.radiusKm,

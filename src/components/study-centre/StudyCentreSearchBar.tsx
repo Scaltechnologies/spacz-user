@@ -13,6 +13,7 @@ interface StudyCentreSearchBarProps {
   /** When set, the bar is a button (e.g. on Home it opens the Study Centre tab). */
   onPress?: () => void;
   onSubmit?: () => void;
+  autoFocus?: boolean;
 }
 
 export function StudyCentreSearchBar({
@@ -21,6 +22,7 @@ export function StudyCentreSearchBar({
   placeholder = 'Search by name, area or city',
   onPress,
   onSubmit,
+  autoFocus,
 }: StudyCentreSearchBarProps) {
   if (onPress) {
     return (
@@ -46,6 +48,7 @@ export function StudyCentreSearchBar({
         placeholder={placeholder}
         placeholderTextColor={Colors.textMuted}
         returnKeyType="search"
+        autoFocus={autoFocus}
         autoCorrect={false}
         accessibilityLabel="Search study centers"
         style={styles.input}

@@ -52,5 +52,14 @@ export function useProfile() {
     [profile, updateUser]
   );
 
-  return { profile, status, error, refresh, update };
+  /** Applies a profile returned by another endpoint (e.g. photo upload) to this screen and the session. */
+  const setUser = useCallback(
+    (next: User) => {
+      setProfile(next);
+      updateUser(next);
+    },
+    [updateUser]
+  );
+
+  return { profile, status, error, refresh, update, setUser };
 }

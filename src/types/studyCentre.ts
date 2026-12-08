@@ -23,6 +23,13 @@ export interface OperatingHours {
   closed: boolean;
 }
 
+/** A partner's public business links; each null when not set. Absolute https URLs from the server. */
+export interface VendorLinks {
+  instagramUrl: string | null;
+  linkedinUrl: string | null;
+  websiteUrl: string | null;
+}
+
 export interface StudyCentre {
   id: string;
   name: string;
@@ -35,6 +42,12 @@ export interface StudyCentre {
   imageUrl: string | null;
   /** Every photo, cover first (detail only; list items carry only the cover). */
   images: string[];
+  /** The hall's profile picture (square) set by the partner. */
+  logoUrl: string | null;
+  /** Wide banner for the top of the hall page (detail only). */
+  bannerUrl: string | null;
+  /** The partner's public links (detail only). */
+  vendorLinks: VendorLinks | null;
   pricePerDay: number;
   /** null = monthly bookings not offered */
   pricePerMonth: number | null;
@@ -62,6 +75,8 @@ export interface StudyCentreFilters {
   query?: string;
   city?: string;
   programId?: number;
+  /** Kind of space (GET /api/categories) */
+  categoryId?: number;
   /** "Near Me": search centre and radius (km) */
   latitude?: number;
   longitude?: number;

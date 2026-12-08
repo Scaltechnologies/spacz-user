@@ -59,7 +59,7 @@ export default function SelectDateScreen() {
   if (!studyCentreId) {
     return (
       <ScreenContainer title="Select Date" showBackButton>
-        <ErrorMessage message="Choose a study center first." onRetry={() => router.replace('/(tabs)/study-centre')} />
+        <ErrorMessage message="Choose a study center first." onRetry={() => router.replace('/study-centre')} />
       </ScreenContainer>
     );
   }

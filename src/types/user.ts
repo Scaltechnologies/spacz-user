@@ -17,12 +17,14 @@ export interface UserProfile {
   preferredCity: string | null;
   preferredStudySlot: StudySlot | null;
   dailyStudyHoursGoal: number | null;
+  /** Permanent public SPACZ ID (e.g. SPZ4K7Q2M9), shown to the student so a study hall can add them as a tenant. */
+  spaczId: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
 /** user-service UpdateUserProfileRequest — a full replacement of the editable fields. */
-export type UpdateUserProfileRequest = Omit<UserProfile, 'id' | 'userId' | 'email' | 'createdAt' | 'updatedAt'>;
+export type UpdateUserProfileRequest = Omit<UserProfile, 'id' | 'userId' | 'email' | 'spaczId' | 'createdAt' | 'updatedAt'>;
 
 export interface User {
   id: string;
@@ -33,6 +35,7 @@ export interface User {
   city: string | null;
   state: string | null;
   avatarUrl: string | null;
+  spaczId: string | null;
   isRegistered: boolean;
   profile: UserProfile;
 }
@@ -45,7 +48,14 @@ export interface UserProfilePatch {
   state?: string;
 }
 
-export type DocumentType = 'AADHAAR_FRONT' | 'AADHAAR_BACK';
+export type DocumentType =
+  | 'AADHAAR_FRONT'
+  | 'AADHAAR_BACK'
+  | 'PAN_CARD'
+  | 'DRIVING_LICENCE'
+  | 'PASSPORT'
+  | 'VOTER_ID'
+  | 'COLLEGE_ID';
 
 /** One document slot on My Documents; uploaded = user-service has a file for it. */
 export interface DocumentItem {
@@ -54,6 +64,12 @@ export interface DocumentItem {
   uploaded: boolean;
   uploadedAt: string | null;
   verificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED' | null;
+  /** Reviewer's reason, shown when a document is rejected. */
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  /** Shown first on My Documents; optional slots only appear once chosen or uploaded. */
+  primary: boolean;
+  hint: string;
   /** Authenticated gateway path of the image (never a public URL). */
   fileUrl: string | null;
 }

@@ -79,7 +79,7 @@ export default function MyBookingsScreen() {
                 message="Find a study center near you and book your seat in a minute."
               />
               {statusFilter === 'All' ? (
-                <Button label="Find a study center" onPress={() => router.push('/(tabs)/study-centre')} />
+                <Button label="Find a study center" onPress={() => router.push('/study-centre')} />
               ) : null}
             </>
           }

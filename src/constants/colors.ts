@@ -6,6 +6,12 @@ export const LightColors = {
   primaryLight: '#E8F1FD',
   /** Deep brand surface that stays dark in both themes (with white text on it). */
   brandDeep: '#123B6D',
+  /** Amber "focus dot" from the S mark: marks what is active or selected. */
+  accent: '#F59E0B',
+  /** Category tiles and soft brand surfaces. */
+  tile: '#F0F4FA',
+  /** Search box and unselected chips. */
+  field: '#F2F4F7',
 
   background: '#FFFFFF',
   surface: '#F6F7F9',
@@ -54,6 +60,9 @@ export const DarkColors: Palette = {
   primaryDark: '#A8CBFA',
   primaryLight: '#17304F',
   brandDeep: '#123B6D',
+  accent: '#FBBF24',
+  tile: '#1A2433',
+  field: '#1E222A',
 
   background: '#0F1115',
   surface: '#181B21',

@@ -1,63 +1,94 @@
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Badge, BadgeTone } from '@/components/ui/Badge';
 import { ImagePlaceholder } from '@/components/ui/ImagePlaceholder';
 import { Colors } from '@/constants/colors';
 import { Radius, Spacing } from '@/constants/spacing';
+import { createStyles } from '@/constants/theme';
 import { Typography } from '@/constants/typography';
 import { DocumentItem } from '@/types/user';
-import { createStyles } from '@/constants/theme';
+import { formatDisplayDate } from '@/utils/date';
 
 interface DocumentCardProps {
   document: DocumentItem;
   /** The private image loaded with the user's token (data: URI); null while loading. */
   previewUri: string | null;
-  onPress: () => void;
+  onUpload: () => void;
+  onPreview?: () => void;
   isUploading?: boolean;
   error?: string | null;
 }
 
-const VERIFICATION_LABELS: Record<NonNullable<DocumentItem['verificationStatus']>, string> = {
-  PENDING: 'Verification pending',
-  VERIFIED: 'Verified',
-  REJECTED: 'Rejected — please reupload',
+const STATUS: Record<NonNullable<DocumentItem['verificationStatus']>, { label: string; tone: BadgeTone }> = {
+  PENDING: { label: 'Under review', tone: 'warning' },
+  VERIFIED: { label: 'Verified', tone: 'success' },
+  REJECTED: { label: 'Rejected', tone: 'error' },
 };
 
-export function DocumentCard({ document, previewUri, onPress, isUploading, error }: DocumentCardProps) {
+export function DocumentCard({ document, previewUri, onUpload, onPreview, isUploading, error }: DocumentCardProps) {
+  const status = document.verificationStatus ? STATUS[document.verificationStatus] : null;
+  const rejected = document.verificationStatus === 'REJECTED';
+  const verified = document.verificationStatus === 'VERIFIED';
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, rejected && styles.containerRejected]}>
       <View style={styles.headerRow}>
-        <Text style={styles.label}>{document.label}</Text>
-        {document.uploaded ? (
-          <Pressable onPress={onPress} hitSlop={6} disabled={isUploading}>
-            <Text style={styles.action}>{isUploading ? 'Uploading…' : 'Reupload'}</Text>
-          </Pressable>
-        ) : null}
+        <View style={styles.flex}>
+          <Text style={styles.label}>{document.label}</Text>
+          <Text style={styles.hint}>
+            {document.uploaded && document.uploadedAt ? `Uploaded ${formatDisplayDate(document.uploadedAt)}` : document.hint}
+          </Text>
+        </View>
+        {status ? <Badge label={status.label} tone={status.tone} /> : null}
       </View>
 
       {document.uploaded ? (
         <>
-          <View style={styles.imageWrap}>
-            <ImagePlaceholder uri={previewUri} icon="card-outline" />
+          <Pressable
+            onPress={onPreview}
+            disabled={!onPreview || !previewUri}
+            accessibilityRole="imagebutton"
+            accessibilityLabel={`View ${document.label}`}
+            style={styles.imageWrap}>
+            <ImagePlaceholder uri={previewUri} icon="card-outline" fit="contain" />
             {isUploading ? (
               <View style={styles.overlay}>
                 <ActivityIndicator color={Colors.white} />
               </View>
             ) : null}
-          </View>
-          {document.verificationStatus ? (
-            <Text style={styles.status}>{VERIFICATION_LABELS[document.verificationStatus]}</Text>
+          </Pressable>
+          {rejected ? (
+            <View style={styles.note}>
+              <Ionicons name="alert-circle" size={16} color={Colors.error} />
+              <Text style={styles.noteText}>
+                {document.reviewNote ? `Reason: ${document.reviewNote}` : 'This document could not be verified.'} Please upload a clearer
+                photo.
+              </Text>
+            </View>
+          ) : document.verificationStatus === 'PENDING' ? (
+            <Text style={styles.small}>We will let you know once it has been checked.</Text>
           ) : null}
+          {!verified ? (
+            <Pressable
+              onPress={onUpload}
+              disabled={isUploading}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.reupload, rejected && styles.reuploadStrong, pressed && styles.pressed]}>
+              <Ionicons name="refresh" size={15} color={rejected ? Colors.white : Colors.primary} />
+              <Text style={[styles.reuploadText, rejected && styles.reuploadTextStrong]}>
+                {isUploading ? 'Uploading…' : rejected ? 'Upload again' : 'Replace'}
+              </Text>
+            </Pressable>
+          ) : (
+            <Text style={styles.small}>Verified documents cannot be replaced here. Contact support if it has changed.</Text>
+          )}
         </>
       ) : (
-        <Pressable onPress={onPress} style={styles.uploadBox} disabled={isUploading}>
-          {isUploading ? (
-            <ActivityIndicator color={Colors.primary} />
-          ) : (
-            <Ionicons name="cloud-upload-outline" size={26} color={Colors.textMuted} />
-          )}
+        <Pressable onPress={onUpload} style={styles.uploadBox} disabled={isUploading} accessibilityRole="button" accessibilityLabel={`Upload ${document.label}`}>
+          {isUploading ? <ActivityIndicator color={Colors.primary} /> : <Ionicons name="cloud-upload-outline" size={26} color={Colors.primary} />}
           <Text style={styles.uploadTitle}>{isUploading ? 'Uploading…' : `Upload ${document.label}`}</Text>
-          <Text style={styles.uploadHint}>*JPEG, PNG only</Text>
+          <Text style={styles.uploadHint}>JPEG or PNG · clear, uncropped photo</Text>
         </Pressable>
       )}
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -68,25 +99,37 @@ export function DocumentCard({ document, previewUri, onPress, isUploading, error
 const styles = createStyles(() => ({
   container: {
     gap: Spacing.xs,
+    padding: Spacing.md,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.background,
+  },
+  containerRejected: {
+    borderColor: Colors.error,
+  },
+  flex: {
+    flex: 1,
   },
   headerRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
   },
   label: {
     ...Typography.bodyBold,
     color: Colors.text,
   },
-  action: {
-    ...Typography.captionBold,
-    color: Colors.primary,
+  hint: {
+    ...Typography.small,
+    color: Colors.textSecondary,
   },
   imageWrap: {
     width: '100%',
-    height: 150,
-    borderRadius: Radius.lg,
+    height: 170,
+    borderRadius: Radius.md,
     overflow: 'hidden',
+    backgroundColor: Colors.surfaceAlt,
   },
   overlay: {
     ...StyleSheet.absoluteFill,
@@ -94,27 +137,62 @@ const styles = createStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  note: {
+    flexDirection: 'row',
+    gap: 6,
+    padding: Spacing.sm,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.errorLight,
+  },
+  noteText: {
+    ...Typography.caption,
+    color: Colors.errorText,
+    flex: 1,
+  },
+  small: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+  },
+  reupload: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 40,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  reuploadStrong: {
+    backgroundColor: Colors.primary,
+  },
+  reuploadText: {
+    ...Typography.captionBold,
+    color: Colors.primary,
+  },
+  reuploadTextStrong: {
+    color: Colors.white,
+  },
+  pressed: {
+    opacity: 0.8,
+  },
   uploadBox: {
     width: '100%',
-    height: 150,
-    borderRadius: Radius.lg,
+    height: 140,
+    borderRadius: Radius.md,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
   },
   uploadTitle: {
     ...Typography.captionBold,
-    color: Colors.textSecondary,
+    color: Colors.primary,
   },
   uploadHint: {
-    ...Typography.small,
-    color: Colors.textMuted,
-  },
-  status: {
     ...Typography.small,
     color: Colors.textSecondary,
   },

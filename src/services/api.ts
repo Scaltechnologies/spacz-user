@@ -58,7 +58,12 @@ export async function setSession(next: Session): Promise<void> {
 
 export async function clearSession(): Promise<void> {
   session = null;
-  await Promise.all([removeItem(StorageKeys.authToken), removeItem(StorageKeys.refreshToken)]);
+  // Recently viewed halls belong to the signed-in student, so they go with the session.
+  await Promise.all([
+    removeItem(StorageKeys.authToken),
+    removeItem(StorageKeys.refreshToken),
+    removeItem(StorageKeys.recentlyViewed),
+  ]);
 }
 
 export function getSession(): Session | null {

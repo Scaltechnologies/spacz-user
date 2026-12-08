@@ -163,3 +163,56 @@ export function formatClockTime(time: string | null): string {
   const hour12 = hours % 12 === 0 ? 12 : hours % 12;
   return `${hour12}:${String(minutes ?? 0).padStart(2, '0')} ${suffix}`;
 }
+
+const WEEK = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'] as const;
+const DAY_LABEL: Record<string, string> = {
+  MONDAY: 'Monday',
+  TUESDAY: 'Tuesday',
+  WEDNESDAY: 'Wednesday',
+  THURSDAY: 'Thursday',
+  FRIDAY: 'Friday',
+  SATURDAY: 'Saturday',
+  SUNDAY: 'Sunday',
+};
+
+export interface HoursGroup {
+  /** e.g. "Monday – Saturday" or "Sunday" */
+  label: string;
+  /** e.g. "8:00 am – 10:00 pm", "Closed", or "Hours not published" */
+  hours: string;
+  closed: boolean;
+  days: string[];
+}
+
+/**
+ * Collapses a week of opening hours into runs of consecutive days with the same hours, e.g.
+ * "Monday – Saturday: 8:00 am – 10:00 pm" and "Sunday: Closed". Days missing from the schedule are
+ * shown as "Hours not published" instead of being silently dropped.
+ */
+export function groupOperatingHours(
+  days: { dayOfWeek: string; openTime: string | null; closeTime: string | null; closed: boolean }[],
+): HoursGroup[] {
+  const byDay = new Map(days.map((day) => [day.dayOfWeek, day]));
+  const groups: HoursGroup[] = [];
+  for (const name of WEEK) {
+    const day = byDay.get(name);
+    const closed = day?.closed ?? false;
+    const hours = !day
+      ? 'Hours not published'
+      : closed
+        ? 'Closed'
+        : `${formatClockTime(day.openTime)} – ${formatClockTime(day.closeTime)}`;
+    const last = groups[groups.length - 1];
+    if (last && last.hours === hours) {
+      last.days.push(name);
+    } else {
+      groups.push({ label: '', hours, closed, days: [name] });
+    }
+  }
+  for (const group of groups) {
+    const first = DAY_LABEL[group.days[0]];
+    const end = DAY_LABEL[group.days[group.days.length - 1]];
+    group.label = group.days.length === 1 ? first : `${first} – ${end}`;
+  }
+  return groups;
+}

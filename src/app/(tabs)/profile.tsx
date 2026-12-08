@@ -1,12 +1,13 @@
+import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import { ReactNode, useCallback, useState } from 'react';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ProfileHeader } from '@/components/profile/ProfileHeader';
-import { ProfileMenuItem } from '@/components/profile/ProfileMenuItem';
+import { SpaczIdCard } from '@/components/profile/SpaczIdCard';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { Divider } from '@/components/ui/Divider';
+import { ImagePlaceholder } from '@/components/ui/ImagePlaceholder';
 import { Colors } from '@/constants/colors';
 import { Config } from '@/constants/config';
 import { Radius, Spacing } from '@/constants/spacing';
@@ -14,8 +15,11 @@ import { Typography } from '@/constants/typography';
 import { useAuth } from '@/hooks/useAuth';
 import { errorMessage } from '@/services/api';
 import * as bookingService from '@/services/booking.service';
+import * as profileService from '@/services/profile.service';
 import { useNotificationStore } from '@/store/notificationStore';
+import { useAuthStore } from '@/store/authStore';
 import { THEME_LABELS, useThemeStore } from '@/store/themeStore';
+import { UserProgram } from '@/types/user';
 import { todayIso } from '@/utils/date';
 import { createStyles } from '@/constants/theme';
 
@@ -26,6 +30,7 @@ export default function ProfileScreen() {
   const unread = useNotificationStore((state) => state.unreadCount);
   const themePreference = useThemeStore((state) => state.preference);
   const refreshUnread = useNotificationStore((state) => state.refreshUnread);
+  const updateUser = useAuthStore((state) => state.updateUser);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -33,11 +38,30 @@ export default function ProfileScreen() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [activeBookings, setActiveBookings] = useState<number | null>(null);
+  const [activeCount, setActiveCount] = useState<number | null>(null);
+  const [myPrograms, setMyPrograms] = useState<UserProgram[]>([]);
 
   useFocusEffect(
     useCallback(() => {
       refreshUnread();
-    }, [refreshUnread])
+      bookingService
+        .getMyBookings()
+        .then((bookings) => {
+          // Seats booked together count once.
+          const active = bookings.filter((b) => bookingService.isActiveBooking(b, todayIso()));
+          setActiveCount(new Set(active.map((b) => b.groupReference ?? b.id)).size);
+        })
+        .catch(() => setActiveCount(null));
+      profileService
+        .getMyPrograms()
+        .then(setMyPrograms)
+        .catch(() => undefined);
+      // Keeps the photo and SPACZ ID current (a stored session may predate them).
+      profileService
+        .getProfile()
+        .then(updateUser)
+        .catch(() => undefined);
+    }, [refreshUnread, updateUser])
   );
 
   async function handleLogout() {
@@ -73,54 +97,122 @@ export default function ProfileScreen() {
     }
   }
 
+  const initials =
+    (user?.fullName ?? '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((word) => word[0]?.toUpperCase())
+      .join('') || 'S';
+  const examValue = myPrograms.length
+    ? `${myPrograms[0].programName}${myPrograms.length > 1 ? ` +${myPrograms.length - 1}` : ''}`
+    : 'Add';
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <ProfileHeader name={user?.fullName ?? 'Aspirant'} verified={user?.isRegistered} />
-        {user?.phoneNumber ? <Text style={styles.phone}>{user.phoneNumber}</Text> : null}
-        <Divider style={styles.divider} />
+        <Text style={styles.title} accessibilityRole="header">
+          Profile
+        </Text>
 
-        <Text style={styles.group}>Account</Text>
-        <View style={styles.menu}>
-          <ProfileMenuItem icon="person-outline" label="Personal Information" onPress={() => router.push('/profile/personal')} />
-          <ProfileMenuItem icon="calendar-outline" label="My Bookings" onPress={() => router.push('/bookings')} />
-          <ProfileMenuItem icon="card-outline" label="Payments & Refunds" onPress={() => router.push('/profile/payments')} />
-          <ProfileMenuItem
-            icon="notifications-outline"
-            label="Notifications"
-            badge={unread}
-            onPress={() => router.push('/profile/notifications')}
-          />
+        <View style={styles.card}>
+          <View style={styles.identity}>
+            <View style={styles.avatar}>
+              {user?.avatarUrl ? (
+                <ImagePlaceholder uri={user.avatarUrl} icon="person-outline" borderRadius={0} style={styles.avatarImage} accessibilityLabel="Profile photo" />
+              ) : (
+                <Text style={styles.avatarText}>{initials}</Text>
+              )}
+            </View>
+            <View style={styles.flex}>
+              <View style={styles.nameRow}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {user?.fullName || 'Aspirant'}
+                </Text>
+                {user?.isRegistered ? <Ionicons name="checkmark-circle" size={16} color={Colors.primary} /> : null}
+              </View>
+              {user?.phoneNumber ? <Text style={styles.contact}>{user.phoneNumber}</Text> : null}
+              {user?.email ? (
+                <Text style={styles.contact} numberOfLines={1}>
+                  {user.email}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+          {user?.spaczId ? <SpaczIdCard spaczId={user.spaczId} compact /> : null}
+          <Pressable
+            onPress={() => router.push('/profile/personal')}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.edit, pressed && styles.pressed]}>
+            <Text style={styles.editText}>Edit profile</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.tiles}>
+          <Pressable
+            onPress={() => router.push('/bookings')}
+            accessibilityRole="button"
+            accessibilityLabel={`My bookings${activeCount != null ? `, ${activeCount} active` : ''}`}
+            style={({ pressed }) => [styles.tile, styles.tileDeep, pressed && styles.pressed]}>
+            <Ionicons name="calendar-outline" size={22} color="#F8C76B" />
+            <View>
+              <Text style={[styles.tileTitle, styles.tileTitleDeep]}>My bookings</Text>
+              <Text style={[styles.tileSub, styles.tileSubDeep]}>
+                {activeCount == null ? 'View all' : activeCount ? `${activeCount} active` : 'None active'}
+              </Text>
+            </View>
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/profile/payments')}
+            accessibilityRole="button"
+            accessibilityLabel="Payments and refunds"
+            style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>
+            <Ionicons name="card-outline" size={22} color={Colors.primary} />
+            <View>
+              <Text style={styles.tileTitle}>Payments</Text>
+              <Text style={styles.tileSub}>History & refunds</Text>
+            </View>
+          </Pressable>
+        </View>
+
+        <Group title="ACCOUNT">
+          <Row icon="person-outline" label="Personal information" onPress={() => router.push('/profile/personal')} />
           {Config.features.documents ? (
-            <ProfileMenuItem icon="document-text-outline" label="My Documents" onPress={() => router.push('/profile/documents')} />
+            <Row icon="document-text-outline" label="Documents" onPress={() => router.push('/profile/documents')} />
           ) : null}
-        </View>
-
-        <Text style={styles.group}>Settings</Text>
-        <View style={styles.menu}>
-          <ProfileMenuItem
-            icon="contrast-outline"
-            label="Theme"
-            value={THEME_LABELS[themePreference]}
-            onPress={() => router.push('/profile/theme')}
+          <Row
+            icon="school-outline"
+            label="Exam preferences"
+            value={examValue}
+            onPress={() => router.push({ pathname: '/profile/personal', params: { section: 'exam' } })}
           />
-        </View>
+        </Group>
 
-        <Text style={styles.group}>Support & legal</Text>
-        <View style={styles.menu}>
-          <ProfileMenuItem icon="help-circle-outline" label="Help Center" onPress={() => router.push('/profile/help-center')} />
+        <Group title="PREFERENCES">
+          <Row icon="notifications-outline" label="Notifications" badge={unread} onPress={() => router.push('/profile/notifications')} />
+          <Row icon="moon-outline" label="Theme" value={THEME_LABELS[themePreference]} onPress={() => router.push('/profile/theme')} />
+        </Group>
+
+        <Group title="SUPPORT">
+          <Row icon="help-circle-outline" label="Help centre" onPress={() => router.push('/profile/help-center')} />
           {Config.features.feedback ? (
-            <ProfileMenuItem icon="chatbubble-ellipses-outline" label="Give us feedback" onPress={() => router.push('/profile/feedback')} />
+            <Row icon="chatbubble-ellipses-outline" label="Share feedback" onPress={() => router.push('/profile/feedback')} />
           ) : null}
-          <ProfileMenuItem icon="document-outline" label="Terms and Conditions" onPress={() => router.push('/profile/terms')} />
-          <ProfileMenuItem icon="shield-checkmark-outline" label="Privacy Policy" onPress={() => router.push('/profile/privacy')} />
-        </View>
+          <Row icon="document-outline" label="Terms and conditions" onPress={() => router.push('/profile/terms')} />
+          <Row icon="shield-checkmark-outline" label="Privacy policy" onPress={() => router.push('/profile/privacy')} />
+        </Group>
 
-        <Divider style={styles.divider} />
-        <View style={styles.menu}>
-          <ProfileMenuItem icon="log-out-outline" label="Logout" onPress={() => setConfirmLogout(true)} destructive />
-          <ProfileMenuItem icon="trash-outline" label="Delete Account" onPress={openDelete} destructive />
-        </View>
+        <Pressable
+          onPress={() => setConfirmLogout(true)}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.logout, pressed && styles.pressed]}>
+          <Ionicons name="log-out-outline" size={18} color={Colors.errorText} />
+          <Text style={styles.logoutText}>Log out</Text>
+        </Pressable>
+        <Pressable onPress={openDelete} accessibilityRole="button" hitSlop={8} style={styles.deleteLink}>
+          <Text style={styles.deleteText}>Delete account</Text>
+        </Pressable>
+        <Text style={styles.version}>SPACZ {Constants.expoConfig?.version ?? ''}</Text>
       </ScrollView>
 
       <ConfirmDialog
@@ -171,33 +263,258 @@ export default function ProfileScreen() {
   );
 }
 
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={styles.group}>
+      <Text style={styles.groupTitle} accessibilityRole="header">
+        {title}
+      </Text>
+      <View style={styles.groupCard}>{children}</View>
+    </View>
+  );
+}
+
+function Row({
+  icon,
+  label,
+  value,
+  badge,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  value?: string;
+  badge?: number;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={badge ? `${label}, ${badge} unread` : value ? `${label}, ${value}` : label}
+      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+      <View style={styles.rowIcon}>
+        <Ionicons name={icon} size={18} color={Colors.primaryDark} />
+      </View>
+      <Text style={styles.rowLabel} numberOfLines={1}>
+        {label}
+      </Text>
+      {value ? (
+        <Text style={styles.rowValue} numberOfLines={1}>
+          {value}
+        </Text>
+      ) : null}
+      {badge ? (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{badge > 99 ? '99+' : badge}</Text>
+        </View>
+      ) : null}
+      <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+    </Pressable>
+  );
+}
+
 const styles = createStyles(() => ({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
   },
   content: {
-    paddingHorizontal: Spacing.lg,
+    paddingHorizontal: Spacing.lg - 4,
+    paddingTop: Spacing.md,
     paddingBottom: Spacing.xl,
+    gap: Spacing.lg,
   },
-  phone: {
+  flex: {
+    flex: 1,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+  title: {
+    ...Typography.h2,
+    fontSize: 24,
+    lineHeight: 30,
+    color: Colors.primaryDark,
+  },
+  card: {
+    borderRadius: 20,
+    backgroundColor: Colors.surface,
+    padding: Spacing.md,
+    gap: Spacing.md,
+  },
+  identity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  avatar: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: Colors.brandDeep,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  avatarText: {
+    ...Typography.h2,
+    color: Colors.white,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  name: {
+    ...Typography.h3,
+    fontWeight: '700',
+    color: Colors.text,
+    flexShrink: 1,
+  },
+  contact: {
     ...Typography.caption,
     color: Colors.textSecondary,
-    textAlign: 'center',
+    marginTop: 2,
   },
-  divider: {
-    marginVertical: Spacing.sm,
+  edit: {
+    height: 44,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    backgroundColor: Colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editText: {
+    ...Typography.captionBold,
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.primaryDark,
+  },
+  tiles: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  tile: {
+    flex: 1,
+    minHeight: 96,
+    borderRadius: 18,
+    padding: 14,
+    backgroundColor: Colors.primaryLight,
+    justifyContent: 'space-between',
+    gap: Spacing.xs,
+  },
+  tileDeep: {
+    backgroundColor: Colors.brandDeep,
+  },
+  tileTitle: {
+    ...Typography.bodyBold,
+    fontWeight: '700',
+    color: Colors.primaryDark,
+  },
+  tileTitleDeep: {
+    color: Colors.white,
+  },
+  tileSub: {
+    ...Typography.small,
+    fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  tileSubDeep: {
+    color: '#C9DAF5',
   },
   group: {
+    gap: Spacing.xs,
+  },
+  groupTitle: {
     ...Typography.small,
     fontWeight: '700',
     color: Colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    marginTop: Spacing.sm,
+    letterSpacing: 1,
   },
-  menu: {
-    gap: 2,
+  groupCard: {
+    borderRadius: 18,
+    backgroundColor: Colors.surface,
+    overflow: 'hidden',
+  },
+  row: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: 14,
+  },
+  rowPressed: {
+    backgroundColor: Colors.surfaceAlt,
+  },
+  rowIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: Colors.tile,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowLabel: {
+    ...Typography.body,
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.text,
+    flex: 1,
+  },
+  rowValue: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    maxWidth: 120,
+  },
+  badge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    backgroundColor: '#D92D20',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: '700',
+    color: Colors.white,
+  },
+  logout: {
+    height: 52,
+    borderRadius: Radius.lg,
+    backgroundColor: Colors.errorLight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+  },
+  logoutText: {
+    ...Typography.bodyBold,
+    fontWeight: '700',
+    color: Colors.errorText,
+  },
+  deleteLink: {
+    alignSelf: 'center',
+    marginTop: -Spacing.xs,
+  },
+  deleteText: {
+    ...Typography.captionBold,
+    color: Colors.textSecondary,
+    textDecorationLine: 'underline',
+  },
+  version: {
+    ...Typography.small,
+    color: Colors.textMuted,
+    textAlign: 'center',
+    marginTop: -Spacing.sm,
   },
   warning: {
     padding: Spacing.sm,
