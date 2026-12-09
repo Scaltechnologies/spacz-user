@@ -31,6 +31,7 @@ import { StudyCentre } from '@/types/studyCentre';
 import { dayOfWeek, groupOperatingHours, todayIso } from '@/utils/date';
 import { formatCurrency } from '@/utils/formatting';
 import { createStyles } from '@/constants/theme';
+import { spaceTypeIcon } from '@/utils/spaceType';
 
 /** Small icons for common amenity names; anything else gets a generic check mark. */
 function amenityIcon(name: string): keyof typeof Ionicons.glyphMap {
@@ -176,6 +177,12 @@ export default function StudyCentreDetailsScreen() {
         </View>
 
         <View style={styles.content}>
+          {studyCentre.spaceType ? (
+            <View style={styles.kindPill} accessibilityLabel={`Kind of space: ${studyCentre.spaceType}`}>
+              <Ionicons name={spaceTypeIcon(studyCentre.spaceType)} size={14} color={Colors.primaryDark} />
+              <Text style={styles.kindPillText}>{studyCentre.spaceType}</Text>
+            </View>
+          ) : null}
           <View style={styles.titleRow}>
             {studyCentre.logoUrl ? (
               <View style={styles.logo}>
@@ -407,6 +414,23 @@ const styles = createStyles(() => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
+  },
+  kindPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 28,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: Colors.tile,
+    marginBottom: 8,
+  },
+  kindPillText: {
+    ...Typography.small,
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.primaryDark,
   },
   logo: {
     width: 48,

@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -7,15 +8,11 @@ import { Spacing } from '@/constants/spacing';
 import { createStyles } from '@/constants/theme';
 import { Typography } from '@/constants/typography';
 import { Category } from '@/types/category';
-
-function monogram(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return ((words[0]?.[0] ?? '') + (words[1]?.[0] ?? words[0]?.[1] ?? '')).toUpperCase();
-}
+import { spaceTypeIcon } from '@/utils/spaceType';
 
 /**
  * "Explore by space": admin-managed categories. The chosen one fills navy, lifts slightly and shows the
- * amber focus dot. Tapping it again clears the choice.
+ * amber focus dot. Tapping it again clears the choice. Without an admin icon, a built-in one matched to the name.
  */
 export function CategoryRow({
   categories,
@@ -50,7 +47,7 @@ export function CategoryRow({
                   onError={() => setBroken((current) => ({ ...current, [category.id]: true }))}
                 />
               ) : (
-                <Text style={[styles.monogram, selected && styles.monogramSelected]}>{monogram(category.name)}</Text>
+                <Ionicons name={spaceTypeIcon(category.name)} size={28} color={selected ? Colors.white : Colors.primaryDark} />
               )}
               {selected ? <View style={styles.dot} /> : null}
             </View>
@@ -93,15 +90,6 @@ const styles = createStyles(() => ({
   icon: {
     width: 30,
     height: 30,
-  },
-  monogram: {
-    ...Typography.bodyBold,
-    fontSize: 17,
-    color: Colors.primaryDark,
-    letterSpacing: 0.5,
-  },
-  monogramSelected: {
-    color: Colors.white,
   },
   dot: {
     position: 'absolute',

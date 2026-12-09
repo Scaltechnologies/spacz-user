@@ -31,6 +31,7 @@ interface StudyHallSummaryResponse {
   pricePerMonth: number | null;
   coverImageUrl: string | null;
   logoUrl?: string | null;
+  spaceType?: { id: number; name: string } | null;
   amenities: string[];
   programs: ProgramRef[];
   seatCount: number;
@@ -57,6 +58,7 @@ interface StudyHallDetailResponse {
   logoUrl?: string | null;
   bannerUrl?: string | null;
   vendorLinks?: VendorLinks | null;
+  spaceType?: { id: number; name: string } | null;
   amenities: { id: number; name: string }[];
   programs: ProgramRef[];
   operatingHours: OperatingHours[];
@@ -162,6 +164,7 @@ function fromSummary(hall: StudyHallSummaryResponse, origin?: { latitude: number
     logoUrl: mediaUrl(hall.logoUrl),
     bannerUrl: null,
     vendorLinks: null,
+    spaceType: hall.spaceType?.name ?? null,
     pricePerDay: Number(hall.pricePerDay),
     pricePerMonth: toNullableNumber(hall.pricePerMonth),
     totalSeats: hall.seatCount,
@@ -199,6 +202,7 @@ function fromDetail(hall: StudyHallDetailResponse, availability: AvailabilityRes
     logoUrl: mediaUrl(hall.logoUrl),
     bannerUrl: mediaUrl(hall.bannerUrl),
     vendorLinks: hall.vendorLinks ?? null,
+    spaceType: hall.spaceType?.name ?? null,
     pricePerDay: Number(hall.pricePerDay),
     pricePerMonth: toNullableNumber(hall.pricePerMonth),
     totalSeats: hall.totalSeats,

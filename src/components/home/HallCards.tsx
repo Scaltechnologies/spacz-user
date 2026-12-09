@@ -10,6 +10,7 @@ import { Typography } from '@/constants/typography';
 import { RecentlyViewed, viewedLabel } from '@/services/recentlyViewed.service';
 import { StudyCentre } from '@/types/studyCentre';
 import { formatCurrency } from '@/utils/formatting';
+import { spaceTypeIcon } from '@/utils/spaceType';
 
 /** "Rs.3,000" + "/month", or the daily price when the hall has no monthly plan. */
 function price(centre: StudyCentre): { amount: string; unit: string } {
@@ -58,6 +59,14 @@ export function PickCard({ centre, onPress, preferredProgramIds = [] }: {
         ) : null}
       </View>
       <View style={styles.pickBody}>
+        {centre.spaceType ? (
+          <View style={styles.kind}>
+            <Ionicons name={spaceTypeIcon(centre.spaceType)} size={12} color={Colors.primary} />
+            <Text style={styles.kindText} numberOfLines={1}>
+              {centre.spaceType}
+            </Text>
+          </View>
+        ) : null}
         <Text style={styles.pickName} numberOfLines={1}>
           {centre.name}
         </Text>
@@ -154,6 +163,21 @@ export function RecentChip({ item, onPress }: { item: RecentlyViewed; onPress: (
 }
 
 const styles = createStyles(() => ({
+  kind: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 2,
+  },
+  kindText: {
+    ...Typography.small,
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+    color: Colors.primary,
+    flexShrink: 1,
+  },
   pressed: {
     opacity: 0.88,
   },

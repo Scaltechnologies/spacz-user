@@ -8,6 +8,7 @@ import { createStyles, Shadow } from '@/constants/theme';
 import { Typography } from '@/constants/typography';
 import { StudyCentre } from '@/types/studyCentre';
 import { formatStudyCentrePrice } from '@/utils/formatting';
+import { spaceTypeIcon } from '@/utils/spaceType';
 
 interface StudyCentreCardProps {
   studyCentre: StudyCentre;
@@ -44,6 +45,14 @@ export function StudyCentreCard({ studyCentre, onPress, variant = 'grid', width 
         ) : null}
       </View>
       <View style={[styles.info, row && styles.infoRow]}>
+        {studyCentre.spaceType ? (
+          <View style={styles.kind}>
+            <Ionicons name={spaceTypeIcon(studyCentre.spaceType)} size={12} color={Colors.primary} />
+            <Text style={styles.kindText} numberOfLines={1}>
+              {studyCentre.spaceType}
+            </Text>
+          </View>
+        ) : null}
         <Text style={styles.name} numberOfLines={row ? 1 : 2}>
           {studyCentre.name}
         </Text>
@@ -75,6 +84,21 @@ export function StudyCentreCard({ studyCentre, onPress, variant = 'grid', width 
 }
 
 const styles = createStyles(() => ({
+  kind: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 2,
+  },
+  kindText: {
+    ...Typography.small,
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+    color: Colors.primary,
+    flexShrink: 1,
+  },
   card: {
     backgroundColor: Colors.background,
     borderRadius: Radius.lg,

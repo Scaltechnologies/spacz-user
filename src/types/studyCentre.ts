@@ -48,6 +48,8 @@ export interface StudyCentre {
   bannerUrl: string | null;
   /** The partner's public links (detail only). */
   vendorLinks: VendorLinks | null;
+  /** What kind of space the partner says it is (Study Hall, Library ...); null when not chosen. */
+  spaceType: string | null;
   pricePerDay: number;
   /** null = monthly bookings not offered */
   pricePerMonth: number | null;
