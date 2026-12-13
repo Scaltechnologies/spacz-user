@@ -1,15 +1,15 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, RefreshControl } from 'react-native';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BookingCard } from '@/components/booking/BookingCard';
-import { ScreenContainer } from '@/components/common/ScreenContainer';
-import { Button } from '@/components/ui/Button';
+import { FlowHeader, PrimaryCta } from '@/components/booking/FlowParts';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { ListSkeleton } from '@/components/ui/Skeleton';
-import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
-import { Spacing } from '@/constants/spacing';
+import { Colors } from '@/constants/colors';
+import { Typography } from '@/constants/typography';
 import { errorMessage } from '@/services/api';
 import * as bookingService from '@/services/booking.service';
 import { AsyncStatus } from '@/types/common';
@@ -18,6 +18,7 @@ import { todayIso } from '@/utils/date';
 import { createStyles } from '@/constants/theme';
 
 type StatusFilter = 'All' | 'Active' | 'Past';
+const FILTERS: StatusFilter[] = ['All', 'Active', 'Past'];
 
 export default function MyBookingsScreen() {
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -60,8 +61,23 @@ export default function MyBookingsScreen() {
   });
 
   return (
-    <ScreenContainer title="My Bookings" showBackButton>
-      <SegmentedTabs<StatusFilter> options={['All', 'Active', 'Past']} selected={statusFilter} onSelect={setStatusFilter} />
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      <FlowHeader title="My bookings" subtitle={status === 'success' ? `${bookings.length} booking${bookings.length === 1 ? '' : 's'}` : null} />
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {FILTERS.map((option) => {
+          const on = option === statusFilter;
+          return (
+            <Pressable
+              key={option}
+              onPress={() => setStatusFilter(option)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              style={[styles.tab, on && styles.tabOn]}>
+              <Text style={[styles.tabLabel, on && styles.tabLabelOn]}>{option}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
       {status === 'loading' || status === 'idle' ? <ListSkeleton count={4} /> : null}
       {status === 'error' ? <ErrorMessage message={error ?? 'Something went wrong'} onRetry={() => load()} /> : null}
@@ -72,31 +88,70 @@ export default function MyBookingsScreen() {
           contentContainerStyle={styles.list}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={
-            <>
+            <View style={styles.empty}>
               <EmptyState
                 icon="calendar-outline"
                 title={statusFilter === 'All' ? 'No bookings yet' : `No ${statusFilter.toLowerCase()} bookings`}
                 message="Find a study center near you and book your seat in a minute."
               />
               {statusFilter === 'All' ? (
-                <Button label="Find a study center" onPress={() => router.push('/study-centre')} />
+                <PrimaryCta label="Find a study hall" onPress={() => router.push('/study-centre')} />
               ) : null}
-            </>
+            </View>
           }
           renderItem={({ item }) => (
             <BookingCard booking={item} onPress={() => router.push({ pathname: '/bookings/[id]', params: { id: item.id } })} />
           )}
         />
       ) : null}
-    </ScreenContainer>
+    </SafeAreaView>
   );
 }
 
 const styles = createStyles(() => ({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  tabs: {
+    marginTop: 12,
+    marginHorizontal: 20,
+    flexDirection: 'row',
+    padding: 4,
+    gap: 4,
+    borderRadius: 14,
+    backgroundColor: Colors.field,
+  },
+  tab: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabOn: {
+    backgroundColor: Colors.background,
+    shadowColor: '#123B6D',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  tabLabel: {
+    ...Typography.captionBold,
+    color: Colors.textSecondary,
+  },
+  tabLabelOn: {
+    color: Colors.primaryDark,
+  },
   list: {
-    gap: Spacing.sm,
-    paddingVertical: Spacing.sm,
-    paddingBottom: Spacing.xl,
+    gap: 14,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 32,
     flexGrow: 1,
+  },
+  empty: {
+    gap: 16,
   },
 }));

@@ -6,13 +6,13 @@ import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackButton } from '@/components/common/BackButton';
+import { PrimaryCta } from '@/components/booking/FlowParts';
 import { BannerCarousel } from '@/components/home/BannerCarousel';
 import { OfferCard } from '@/components/home/OfferCard';
 import { ScreenContainer } from '@/components/common/ScreenContainer';
 import { ImageGallery } from '@/components/study-centre/ImageGallery';
 import { ImagePlaceholder } from '@/components/ui/ImagePlaceholder';
 import { Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Colors } from '@/constants/colors';
@@ -337,12 +337,9 @@ export default function StudyCentreDetailsScreen() {
           </Text>
           <Text style={styles.bookSub}>{soldOut ? 'Full today — try later dates' : 'Pick dates and a seat next'}</Text>
         </View>
-        <Button
-          label="Book a seat"
-          onPress={handleBookNow}
-          disabled={studyCentre.totalSeats === 0}
-          icon={<Ionicons name="arrow-forward" size={16} color={Colors.white} />}
-        />
+        <View style={styles.bookCta}>
+          <PrimaryCta label="Book a seat" onPress={handleBookNow} disabled={studyCentre.totalSeats === 0} />
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -588,22 +585,29 @@ const styles = createStyles(() => ({
   closed: {
     color: Colors.error,
   },
+  bookCta: {
+    minWidth: 170,
+  },
   bookBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
+    paddingTop: 12,
     backgroundColor: Colors.background,
+    shadowColor: '#123B6D',
+    shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 24,
+    elevation: 12,
   },
   flex: {
     flex: 1,
   },
   bookPrice: {
-    ...Typography.h3,
-    color: Colors.text,
+    ...Typography.display,
+    fontSize: 18,
+    color: Colors.primaryDark,
   },
   bookSub: {
     ...Typography.small,

@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FlowHeader, PrimaryCta } from '@/components/booking/FlowParts';
 import { PaymentStatusBadge } from '@/components/booking/PaymentStatusBadge';
 import { PaymentTimeline } from '@/components/booking/PaymentTimeline';
 import { PriceBreakupCard } from '@/components/booking/PriceBreakupCard';
-import { ScreenContainer } from '@/components/common/ScreenContainer';
 import { PayAtHallPass } from '@/components/payment/PayAtHallPass';
-import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { ImagePlaceholder } from '@/components/ui/ImagePlaceholder';
@@ -101,17 +101,21 @@ export default function BookingDetailsScreen() {
 
   if (loadError) {
     return (
-      <ScreenContainer title="Booking Details" showBackButton>
+      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+        <FlowHeader title="Booking details" />
         <ErrorMessage message={loadError} onRetry={load} />
-      </ScreenContainer>
+      </SafeAreaView>
     );
   }
   if (!booking) {
     return (
-      <ScreenContainer title="Booking Details" showBackButton>
-        <Skeleton height={160} radius={Radius.lg} />
-        <ListSkeleton count={2} />
-      </ScreenContainer>
+      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+        <FlowHeader title="Booking details" />
+        <View style={styles.skeleton}>
+          <Skeleton height={160} radius={Radius.lg} />
+          <ListSkeleton count={2} />
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -131,7 +135,8 @@ export default function BookingDetailsScreen() {
     : `${groupSeatCount > 1 ? `Seats ${booking.seatNumbers.join(', ')} (booked together) will all` : `Seat ${ownSeat} will`} be released for others${payment && paymentService.isOpenPayment(payment) ? ' and the unfinished payment will be closed' : ''}. No money has been taken.`;
 
   return (
-    <ScreenContainer title="Booking Details" showBackButton>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      <FlowHeader title="Booking details" subtitle={`#${booking.reference}`} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
@@ -182,9 +187,7 @@ export default function BookingDetailsScreen() {
 
         {payAtHallOpen ? <PayAtHallPass pass={pass} amount={formatCurrency(payable)} /> : null}
 
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Price details</Text>
-          <PriceBreakupCard
+        <PriceBreakupCard
             seatNumbers={[ownSeat]}
             quote={{
               seatNumber: ownSeat,
@@ -201,7 +204,6 @@ export default function BookingDetailsScreen() {
               totalPrice: booking.amount,
             }}
           />
-        </View>
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Payment timeline</Text>
@@ -213,27 +215,31 @@ export default function BookingDetailsScreen() {
         </View>
 
         {awaitingPayment && !payAtHallOpen ? (
-          <Button
+          <PrimaryCta
             label={`Complete payment${groupSeatCount > 1 ? ` for ${groupSeatCount} seats` : ''} · ${formatCurrency(payable)}`}
+            icon="lock-closed"
+            iconPosition="start"
             onPress={() => router.push({ pathname: '/study-centre/checkout', params: { bookingId: booking.id } })}
           />
         ) : null}
         {awaitingPayment && payAtHallOpen ? (
-          <Button
-            label="Pay online instead"
-            variant="outline"
+          <Pressable
             onPress={() => router.push({ pathname: '/study-centre/checkout', params: { bookingId: booking.id } })}
-          />
+            accessibilityRole="button"
+            style={styles.outline}>
+            <Text style={styles.outlineText}>Pay online instead</Text>
+          </Pressable>
         ) : null}
         {canCancel ? (
-          <Button
-            label="Cancel booking"
-            variant="ghost"
+          <Pressable
             onPress={() => {
               setCancelError(null);
               setConfirmCancel(true);
             }}
-          />
+            accessibilityRole="button"
+            style={styles.cancelLink}>
+            <Text style={styles.cancelText}>Cancel booking</Text>
+          </Pressable>
         ) : null}
 
         <Text style={styles.support}>For support contact {Config.supportEmail}</Text>
@@ -260,14 +266,14 @@ export default function BookingDetailsScreen() {
           accessibilityLabel="Cancellation reason"
         />
       </ConfirmDialog>
-    </ScreenContainer>
+    </SafeAreaView>
   );
 }
 
 function InfoRow({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }) {
   return (
     <View style={styles.infoRow}>
-      <Ionicons name={icon} size={16} color={Colors.primary} />
+      <Ionicons name={icon} size={16} color={Colors.primaryDark} />
       <Text style={styles.infoLabel}>{label}</Text>
       <Text style={styles.infoValue}>{value}</Text>
     </View>
@@ -275,13 +281,47 @@ function InfoRow({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap;
 }
 
 const styles = createStyles(() => ({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  skeleton: {
+    padding: 20,
+    gap: 16,
+  },
   content: {
-    gap: Spacing.md,
-    paddingBottom: Spacing.xl,
+    gap: 14,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 32,
   },
   imageWrap: {
     width: '100%',
-    height: 160,
+    height: 170,
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  outline: {
+    height: 52,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: Colors.brandDeep,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  outlineText: {
+    ...Typography.button,
+    color: Colors.primaryDark,
+  },
+  cancelLink: {
+    alignSelf: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  cancelText: {
+    ...Typography.captionBold,
+    color: Colors.error,
   },
   headerRow: {
     flexDirection: 'row',
@@ -292,8 +332,10 @@ const styles = createStyles(() => ({
     flex: 1,
   },
   centreName: {
-    ...Typography.h3,
-    color: Colors.text,
+    ...Typography.display,
+    fontSize: 18,
+    lineHeight: 23,
+    color: Colors.primaryDark,
   },
   muted: {
     ...Typography.caption,
@@ -304,8 +346,8 @@ const styles = createStyles(() => ({
     alignItems: 'center',
     gap: Spacing.xs,
     padding: Spacing.sm,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.warningLight,
+    borderRadius: 16,
+    backgroundColor: '#FEF5E7',
   },
   holdText: {
     ...Typography.caption,
@@ -318,13 +360,14 @@ const styles = createStyles(() => ({
   card: {
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: Radius.lg,
-    padding: Spacing.md,
-    gap: Spacing.xs,
+    borderRadius: 20,
+    padding: 16,
+    gap: 10,
+    backgroundColor: Colors.background,
   },
   sectionTitle: {
     ...Typography.bodyBold,
-    color: Colors.text,
+    color: Colors.primaryDark,
     marginBottom: Spacing.xxs,
   },
   infoRow: {

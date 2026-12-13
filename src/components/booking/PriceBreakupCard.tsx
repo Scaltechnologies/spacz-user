@@ -1,8 +1,6 @@
 import { Text, View } from 'react-native';
 
-import { Divider } from '@/components/ui/Divider';
 import { Colors } from '@/constants/colors';
-import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { BookingQuote } from '@/types/booking';
 import { formatCurrency } from '@/utils/formatting';
@@ -20,85 +18,88 @@ export function PriceBreakupCard({ seatNumbers, quote }: PriceBreakupCardProps) 
       ? `${quote.units} Month${quote.units === 1 ? '' : 's'}`
       : `${quote.units} Day${quote.units === 1 ? '' : 's'}`;
 
+  const many = seatNumbers.length > 1;
   return (
     <View style={styles.container}>
-      <View style={styles.headerRow}>
-        <Text style={styles.seatLabel}>{seatNumbers.join(', ')}</Text>
-        <Text style={styles.seatSubtitle}>
-          {seatNumbers.length > 1 ? `${seatNumbers.length} seats · ${unitLabel} each` : `${unitLabel} x ${formatCurrency(quote.unitPrice)}`}
-        </Text>
-      </View>
-      <Divider style={styles.divider} />
-      {quote.seats && quote.seats.length > 1 ? (
-        quote.seats.map((seat) => (
-          <Row key={seat.seatId} label={`Seat ${seat.seatNumber}`} value={`${unitLabel} x ${formatCurrency(seat.unitPrice)}`} muted />
-        ))
-      ) : null}
-      <Row label={seatNumbers.length > 1 ? 'Seat price (all seats)' : 'Seat price'} value={formatCurrency(quote.baseAmount)} />
+      <Text style={styles.title}>Price break-up</Text>
+      {quote.seats && quote.seats.length > 1
+        ? quote.seats.map((seat) => (
+            <Row key={seat.seatId} label={`Seat ${seat.seatNumber} · ${unitLabel}`} value={formatCurrency(seat.totalPrice)} muted />
+          ))
+        : null}
+      <Row
+        label={many ? `Seat price (${seatNumbers.length} × ${unitLabel})` : `Seat price (${unitLabel} × ${formatCurrency(quote.unitPrice)})`}
+        value={formatCurrency(quote.baseAmount)}
+      />
       <Row
         label={quote.offerTitle ? `Discount (${quote.offerTitle})` : 'Discount'}
         value={`-${formatCurrency(quote.discountAmount)}`}
         muted={quote.discountAmount === 0}
+        good={quote.discountAmount > 0}
       />
-      <Row label="Platform Charges" value={formatCurrency(quote.platformCharges)} />
+      <Row label="Platform charges" value={formatCurrency(quote.platformCharges)} />
       <Row label="Taxes" value={formatCurrency(quote.taxes)} />
-      <Divider style={styles.divider} />
+      <View style={styles.dashed} />
       <Row label="Total" value={formatCurrency(quote.totalPrice)} bold />
     </View>
   );
 }
 
-function Row({ label, value, bold, muted }: { label: string; value: string; bold?: boolean; muted?: boolean }) {
+function Row({ label, value, bold, muted, good }: { label: string; value: string; bold?: boolean; muted?: boolean; good?: boolean }) {
   return (
     <View style={styles.row}>
       <Text style={[styles.rowLabel, bold && styles.rowLabelBold]}>{label}</Text>
-      <Text style={[styles.rowValue, bold && styles.rowValueBold, muted && styles.rowValueMuted]}>{value}</Text>
+      <Text style={[styles.rowValue, bold && styles.rowValueBold, muted && styles.rowValueMuted, good && styles.rowValueGood]}>{value}</Text>
     </View>
   );
 }
 
 const styles = createStyles(() => ({
   container: {
-    gap: Spacing.xs,
+    gap: 8,
+    padding: 16,
+    borderRadius: 18,
+    backgroundColor: Colors.surface,
   },
-  headerRow: {
-    gap: 2,
-  },
-  seatLabel: {
+  title: {
     ...Typography.bodyBold,
-    color: Colors.text,
+    color: Colors.primaryDark,
+    marginBottom: 2,
   },
-  seatSubtitle: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
-  divider: {
-    marginVertical: Spacing.xs,
+  dashed: {
+    marginVertical: 4,
+    borderTopWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: Colors.textMuted,
   },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: Spacing.sm,
-    paddingVertical: 2,
+    alignItems: 'baseline',
+    gap: 12,
   },
   rowLabel: {
-    ...Typography.body,
+    ...Typography.caption,
     color: Colors.textSecondary,
     flexShrink: 1,
   },
   rowLabelBold: {
     ...Typography.bodyBold,
-    color: Colors.text,
+    color: Colors.primaryDark,
   },
   rowValue: {
-    ...Typography.body,
+    ...Typography.captionBold,
     color: Colors.text,
   },
   rowValueBold: {
-    ...Typography.h3,
-    color: Colors.text,
+    ...Typography.display,
+    fontSize: 18,
+    color: Colors.primaryDark,
   },
   rowValueMuted: {
     color: Colors.textMuted,
+  },
+  rowValueGood: {
+    color: Colors.successText,
   },
 }));

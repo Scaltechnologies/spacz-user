@@ -4,6 +4,7 @@ const montserrat = {
   regular: 'Montserrat_400Regular',
   semiBold: 'Montserrat_600SemiBold',
   bold: 'Montserrat_700Bold',
+  extraBold: 'Montserrat_800ExtraBold',
 } as const;
 
 const fontFamilyFor = (weight: keyof typeof montserrat) =>
@@ -25,6 +26,8 @@ export const Typography = {
   caption: { fontSize: 13, lineHeight: 18, fontWeight: '400' as const, fontFamily: fontFamilyFor('regular') },
   captionBold: { fontSize: 13, lineHeight: 18, fontWeight: '600' as const, fontFamily: fontFamilyFor('semiBold') },
   small: { fontSize: 11, lineHeight: 16, fontWeight: '400' as const, fontFamily: fontFamilyFor('regular') },
+  /** Screen titles, prices and figures in the redesign (Montserrat 800). */
+  display: { fontSize: 20, lineHeight: 24, fontWeight: '800' as const, fontFamily: fontFamilyFor('extraBold') },
   button: { fontSize: 16, lineHeight: 20, fontWeight: '600' as const, fontFamily: fontFamilyFor('semiBold') },
 } as const;
 

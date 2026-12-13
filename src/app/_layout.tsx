@@ -2,11 +2,13 @@ import {
   Montserrat_400Regular,
   Montserrat_600SemiBold,
   Montserrat_700Bold,
+  Montserrat_800ExtraBold,
   useFonts,
 } from '@expo-google-fonts/montserrat';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
+import { Platform, View } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 
 import { Loader } from '@/components/ui/Loader';
@@ -16,6 +18,9 @@ import { useThemeStore } from '@/store/themeStore';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+/** Widest the app gets in a browser; beyond it the page shows the app as a centred column. */
+const MAX_APP_WIDTH = 560;
+
 export default function RootLayout() {
   const hydrate = useAuthStore((state) => state.hydrate);
   const isHydrated = useAuthStore((state) => state.isHydrated);
@@ -23,6 +28,7 @@ export default function RootLayout() {
     Montserrat_400Regular,
     Montserrat_600SemiBold,
     Montserrat_700Bold,
+    Montserrat_800ExtraBold,
   });
   const [splashHidden, setSplashHidden] = useState(false);
   const hydrateTheme = useThemeStore((state) => state.hydrate);
@@ -65,6 +71,9 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={navigationTheme}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      {/* On a wide browser window the app is a centred phone-width column, as in the designs. */}
+      <View style={Platform.OS === 'web' ? { flex: 1, backgroundColor: Colors.surface } : { flex: 1 }}>
+      <View style={Platform.OS === 'web' ? { flex: 1, width: '100%', maxWidth: MAX_APP_WIDTH, alignSelf: 'center', backgroundColor: Colors.background } : { flex: 1 }}>
       <Stack key={scheme} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background } }}>
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
@@ -72,7 +81,10 @@ export default function RootLayout() {
         <Stack.Screen name="bookings" />
         <Stack.Screen name="profile" />
         <Stack.Screen name="offers" />
+        <Stack.Screen name="coming-soon" />
       </Stack>
+      </View>
+      </View>
     </ThemeProvider>
   );
 }

@@ -29,6 +29,7 @@ import { useNotificationStore } from '@/store/notificationStore';
 import { Banner } from '@/types/banner';
 import { Booking } from '@/types/booking';
 import { Category } from '@/types/category';
+import { DEFAULT_SPACE_KINDS, openSpaceKind } from '@/utils/spaceType';
 import { AsyncStatus } from '@/types/common';
 import { Offer } from '@/types/offer';
 import { StudyCentre, StudyCentreFilters, StudyCentreSort } from '@/types/studyCentre';
@@ -122,6 +123,7 @@ export default function HomeScreen() {
   const origin: Coordinates | null = position ? { latitude: position.latitude, longitude: position.longitude } : null;
   const nearActive = nearMe && !!position;
   const category = categories.find((item) => item.id === categoryId) ?? null;
+  const spaceKinds = categories.length > 0 ? categories : DEFAULT_SPACE_KINDS;
 
   const locate = useCallback(async () => {
     const found = await getCurrentPosition();
@@ -367,13 +369,19 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {/* Categories */}
-        {categories.length > 0 ? (
-          <View style={styles.sectionWide}>
-            <SectionHeader title="Explore by space" action="See all" onAction={() => openListing()} />
-            <CategoryRow categories={categories} selectedId={categoryId} onSelect={setCategoryId} />
-          </View>
-        ) : null}
+        {/* Categories: each kind of space opens its own page (study halls: the listing; the rest: Coming soon).
+            With no categories on the server yet, the standard kinds are shown as navigation only. */}
+        <View style={styles.sectionWide}>
+          <SectionHeader title="Explore by space" action="See all" onAction={() => openListing()} />
+          <CategoryRow
+            categories={spaceKinds}
+            selectedId={null}
+            onSelect={(id) => {
+              const picked = spaceKinds.find((item) => item.id === id);
+              if (picked) openSpaceKind(picked);
+            }}
+          />
+        </View>
 
         {/* Quick filters */}
         <View style={styles.block}>

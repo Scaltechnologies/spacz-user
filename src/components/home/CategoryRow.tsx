@@ -8,7 +8,7 @@ import { Spacing } from '@/constants/spacing';
 import { createStyles } from '@/constants/theme';
 import { Typography } from '@/constants/typography';
 import { Category } from '@/types/category';
-import { spaceTypeIcon } from '@/utils/spaceType';
+import { isBookableKind, spaceTypeIcon } from '@/utils/spaceType';
 
 /**
  * "Explore by space": admin-managed categories. The chosen one fills navy, lifts slightly and shows the
@@ -33,9 +33,10 @@ export function CategoryRow({
           <Pressable
             key={category.id}
             onPress={() => onSelect(selected ? null : category.id)}
+            accessibilityHint={isBookableKind(category.name) ? 'Opens study halls' : 'Opens a coming soon page'}
             accessibilityRole="button"
             accessibilityState={{ selected }}
-            accessibilityLabel={`${category.name}, ${category.hallCount} ${category.hallCount === 1 ? 'place' : 'places'}`}
+            accessibilityLabel={category.name}
             style={({ pressed }) => [styles.item, pressed && styles.pressed]}>
             <View style={[styles.tile, selected && styles.tileSelected]}>
               {showIcon ? (

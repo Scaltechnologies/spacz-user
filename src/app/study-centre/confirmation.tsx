@@ -1,18 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PaymentStatusBadge } from '@/components/booking/PaymentStatusBadge';
 import { PayAtHallPass } from '@/components/payment/PayAtHallPass';
-import { Button } from '@/components/ui/Button';
-import { Divider } from '@/components/ui/Divider';
+import { PrimaryCta } from '@/components/booking/FlowParts';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { Loader } from '@/components/ui/Loader';
 import { Colors } from '@/constants/colors';
 import { Config } from '@/constants/config';
-import { Radius, Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { formatCountdown, useCountdown } from '@/hooks/useCountdown';
 import { usePaymentOutcome } from '@/hooks/usePaymentOutcome';
@@ -106,15 +104,19 @@ export default function PaymentOutcomeScreen() {
 
   const canRetry = outcome === 'notPaid' && bookingService.isAwaitingPayment(booking);
 
+  const seatText = `${booking.seatNumbers.length === 1 ? 'Seat' : 'Seats'} ${booking.seatNumbers.join(', ')}`;
+
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={[styles.icon, { backgroundColor: view.color }]}>
-          {outcome === 'processing' ? (
-            <ActivityIndicator color={Colors.white} />
-          ) : (
-            <Ionicons name={view.icon} size={30} color={Colors.white} />
-          )}
+        <View style={[styles.halo, { backgroundColor: `${view.color}22` }]}>
+          <View style={[styles.icon, { backgroundColor: view.color }]}>
+            {outcome === 'processing' ? (
+              <ActivityIndicator color={Colors.white} />
+            ) : (
+              <Ionicons name={view.icon} size={34} color={Colors.white} />
+            )}
+          </View>
         </View>
         <Text style={styles.title} accessibilityRole="header">
           {view.title}
@@ -122,7 +124,7 @@ export default function PaymentOutcomeScreen() {
         <Text style={styles.subtitle}>{view.text}</Text>
 
         {outcome === 'payAtHall' ? (
-          <>
+          <View style={styles.full}>
             <PayAtHallPass pass={pass} amount={formatCurrency(booking.amount)} />
             {passDeadline != null ? (
               <Text style={styles.deadline}>
@@ -131,31 +133,47 @@ export default function PaymentOutcomeScreen() {
                   : 'This payment window has ended.'}
               </Text>
             ) : null}
-          </>
+          </View>
         ) : null}
 
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Ionicons name="body-outline" size={20} color={Colors.white} />
+        <View style={styles.ticket}>
+          <View style={styles.ticketHead}>
             <View style={styles.flex}>
-              <Text style={styles.seat}>Seat {booking.seatNumbers.join(', ')}</Text>
-              <Text style={styles.cardHeaderSub}>Booking ID {booking.reference}</Text>
+              <Text style={styles.ticketHall} numberOfLines={2}>
+                {booking.studyCentreName}
+              </Text>
+              {booking.studyCentreLocation ? (
+                <Text style={styles.ticketPlace} numberOfLines={1}>
+                  {booking.studyCentreLocation}
+                </Text>
+              ) : null}
             </View>
             <PaymentStatusBadge booking={booking} payment={payment} />
           </View>
-          <View style={styles.cardBody}>
-            <Text style={styles.hall}>{booking.studyCentreName}</Text>
-            {booking.studyCentreLocation ? <Text style={styles.muted}>{booking.studyCentreLocation}</Text> : null}
+          <View style={styles.ticketSeat}>
+            <Ionicons name={booking.seatNumbers.length === 1 ? 'body-outline' : 'people-outline'} size={18} color="#F8C76B" />
+            <Text style={styles.ticketSeatText}>{seatText}</Text>
+          </View>
+
+          <View style={styles.perforation}>
+            <View style={[styles.notch, styles.notchLeft]} />
+            <View style={styles.perforationLine} />
+            <View style={[styles.notch, styles.notchRight]} />
+          </View>
+
+          <View style={styles.ticketBody}>
             <Row label="Dates" value={`${formatDayAndDate(booking.validFrom)} → ${formatDayAndDate(booking.validTo)}`} />
             <Row label="Plan" value={bookingService.formatBookingDuration(booking)} />
             <Row label="Amount" value={formatCurrency(booking.amount)} bold />
+            <Row label="Booking ID" value={booking.reference} />
             {payment ? (
               <>
-                <Divider style={styles.divider} />
-                <Text style={styles.sectionLabel}>Transaction</Text>
                 <Row label="Method" value={paymentMethodLabel(payment.paymentMethod)} />
                 <Row label="Status" value={paymentStatusLabel(payment.status).label} />
-                <Row label="Payment ref." value={`#${payment.paymentId}${payment.attemptNumber > 1 ? ` (attempt ${payment.attemptNumber})` : ''}`} />
+                <Row
+                  label="Payment ref."
+                  value={`#${payment.paymentId}${payment.attemptNumber > 1 ? ` (attempt ${payment.attemptNumber})` : ''}`}
+                />
                 {payment.confirmedAt ? <Row label="Paid on" value={formatDateTime(payment.confirmedAt)} /> : null}
               </>
             ) : null}
@@ -168,17 +186,28 @@ export default function PaymentOutcomeScreen() {
 
       <View style={styles.actions}>
         {canRetry ? (
-          <Button
+          <PrimaryCta
             label="Try payment again"
+            icon="refresh"
             onPress={() => router.replace({ pathname: '/study-centre/checkout', params: { bookingId: booking.id } })}
           />
         ) : null}
-        <Button
-          label="View booking"
-          variant={canRetry ? 'outline' : 'primary'}
-          onPress={() => router.replace({ pathname: '/bookings/[id]', params: { id: booking.id } })}
-        />
-        <Button label="Back to home" variant="ghost" onPress={home} />
+        {canRetry ? (
+          <Pressable
+            onPress={() => router.replace({ pathname: '/bookings/[id]', params: { id: booking.id } })}
+            accessibilityRole="button"
+            style={styles.outline}>
+            <Text style={styles.outlineText}>View booking</Text>
+          </Pressable>
+        ) : (
+          <PrimaryCta
+            label="View booking"
+            onPress={() => router.replace({ pathname: '/bookings/[id]', params: { id: booking.id } })}
+          />
+        )}
+        <Pressable onPress={home} accessibilityRole="button" style={styles.ghost}>
+          <Text style={styles.ghostText}>Back to home</Text>
+        </Pressable>
       </View>
     </SafeAreaView>
   );
@@ -203,95 +232,146 @@ const styles = createStyles(() => ({
   },
   content: {
     alignItems: 'center',
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.xl,
-    paddingBottom: Spacing.lg,
-    gap: Spacing.sm,
+    paddingHorizontal: 20,
+    paddingTop: 36,
+    paddingBottom: 24,
+    gap: 10,
+  },
+  full: {
+    width: '100%',
+    gap: 8,
+  },
+  halo: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
   },
   icon: {
-    width: 64,
-    height: 64,
-    borderRadius: Radius.full,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },
   title: {
-    ...Typography.h2,
-    color: Colors.text,
+    ...Typography.display,
+    fontSize: 22,
+    lineHeight: 28,
+    color: Colors.primaryDark,
     textAlign: 'center',
   },
   subtitle: {
-    ...Typography.body,
+    ...Typography.caption,
     color: Colors.textSecondary,
     textAlign: 'center',
-    marginBottom: Spacing.sm,
+    marginBottom: 8,
+    maxWidth: 340,
   },
   deadline: {
     ...Typography.captionBold,
     color: Colors.warning,
+    textAlign: 'center',
   },
-  card: {
+  ticket: {
     width: '100%',
-    borderRadius: Radius.lg,
+    borderRadius: 20,
+    backgroundColor: Colors.background,
     borderWidth: 1,
     borderColor: Colors.border,
     overflow: 'hidden',
+    shadowColor: '#123B6D',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    elevation: 3,
   },
-  cardHeader: {
+  ticketHead: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    backgroundColor: Colors.primary,
-    padding: Spacing.md,
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: Colors.brandDeep,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 8,
   },
   flex: {
     flex: 1,
+    minWidth: 0,
   },
-  seat: {
-    ...Typography.h3,
+  ticketHall: {
+    ...Typography.bodyBold,
+    fontSize: 16,
     color: Colors.white,
   },
-  cardHeaderSub: {
+  ticketPlace: {
     ...Typography.small,
-    color: 'rgba(255,255,255,0.85)',
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.8)',
   },
-  cardBody: {
-    padding: Spacing.md,
-    gap: 6,
+  ticketSeat: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.brandDeep,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
   },
-  hall: {
-    ...Typography.bodyBold,
-    color: Colors.text,
+  ticketSeatText: {
+    ...Typography.display,
+    fontSize: 20,
+    color: Colors.white,
   },
-  muted: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    marginBottom: Spacing.xs,
+  perforation: {
+    height: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  sectionLabel: {
-    ...Typography.captionBold,
-    color: Colors.text,
+  perforationLine: {
+    flex: 1,
+    borderTopWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: Colors.border,
+  },
+  notch: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  notchLeft: {
+    marginLeft: -11,
+  },
+  notchRight: {
+    marginRight: -11,
+  },
+  ticketBody: {
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    gap: 8,
   },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: Spacing.sm,
+    gap: 12,
   },
   rowLabel: {
     ...Typography.caption,
     color: Colors.textSecondary,
   },
   rowValue: {
-    ...Typography.caption,
+    ...Typography.captionBold,
     color: Colors.text,
     flexShrink: 1,
     textAlign: 'right',
   },
   rowValueBold: {
-    ...Typography.captionBold,
-  },
-  divider: {
-    marginVertical: Spacing.xs,
+    ...Typography.bodyBold,
+    color: Colors.primaryDark,
   },
   error: {
     ...Typography.caption,
@@ -299,12 +379,36 @@ const styles = createStyles(() => ({
   },
   support: {
     ...Typography.small,
+    fontSize: 12,
     color: Colors.textMuted,
-    marginTop: Spacing.sm,
+    marginTop: 6,
+    textAlign: 'center',
   },
   actions: {
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.lg,
-    gap: Spacing.xs,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 20,
+    gap: 8,
+  },
+  outline: {
+    height: 52,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: Colors.brandDeep,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  outlineText: {
+    ...Typography.button,
+    color: Colors.primaryDark,
+  },
+  ghost: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ghostText: {
+    ...Typography.captionBold,
+    color: '#1565D8',
   },
 }));

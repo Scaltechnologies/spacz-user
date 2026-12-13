@@ -4,7 +4,6 @@ import { Pressable, Text, View } from 'react-native';
 import { PaymentStatusBadge } from '@/components/booking/PaymentStatusBadge';
 import { ImagePlaceholder } from '@/components/ui/ImagePlaceholder';
 import { Colors } from '@/constants/colors';
-import { Radius, Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { formatBookingDuration, isAwaitingPayment } from '@/services/booking.service';
 import { Booking } from '@/types/booking';
@@ -30,18 +29,19 @@ export function BookingCard({ booking, onPress }: BookingCardProps) {
           <ImagePlaceholder uri={booking.studyCentreImageUrl} icon="business-outline" />
         </View>
         <View style={styles.info}>
-          <Text style={styles.name} numberOfLines={1}>
+          <Text style={styles.name} numberOfLines={2}>
             {booking.studyCentreName}
           </Text>
-          <Text style={styles.meta}>
-            {formatDateRange(booking.validFrom, booking.validTo)} · {formatBookingDuration(booking)}
+          <Text style={styles.bookingId} numberOfLines={1}>
+            #{booking.reference}
           </Text>
-          <Text style={styles.meta}>
-            Seat {booking.seatNumbers.join(', ')} · {formatCurrency(booking.amount)}
-          </Text>
-          <Text style={styles.bookingId}>#{booking.reference}</Text>
         </View>
         <PaymentStatusBadge booking={booking} />
+      </View>
+      <View style={styles.facts}>
+        <Fact icon="calendar-outline" text={`${formatDateRange(booking.validFrom, booking.validTo)} · ${formatBookingDuration(booking)}`} />
+        <Fact icon={booking.seatNumbers.length === 1 ? 'body-outline' : 'people-outline'} text={`Seat ${booking.seatNumbers.join(', ')}`} />
+        <Text style={styles.amount}>{formatCurrency(booking.amount)}</Text>
       </View>
       {awaiting ? (
         <View style={styles.cta}>
@@ -53,51 +53,89 @@ export function BookingCard({ booking, onPress }: BookingCardProps) {
   );
 }
 
+function Fact({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: string }) {
+  return (
+    <View style={styles.fact}>
+      <Ionicons name={icon} size={14} color={Colors.primaryDark} />
+      <Text style={styles.factText} numberOfLines={1}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
 const styles = createStyles(() => ({
   card: {
-    gap: Spacing.xs,
-    padding: Spacing.sm,
-    borderRadius: Radius.lg,
+    gap: 12,
+    padding: 14,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.background,
+    shadowColor: '#123B6D',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 2,
   },
   top: {
     flexDirection: 'row',
-    gap: Spacing.sm,
+    alignItems: 'center',
+    gap: 12,
   },
   pressed: {
     opacity: 0.85,
   },
   imageWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: Radius.md,
+    width: 56,
+    height: 56,
+    borderRadius: 14,
     overflow: 'hidden',
   },
   info: {
     flex: 1,
+    minWidth: 0,
     gap: 2,
   },
   name: {
     ...Typography.bodyBold,
-    color: Colors.text,
-  },
-  meta: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
+    color: Colors.primaryDark,
   },
   bookingId: {
     ...Typography.small,
+    fontSize: 12,
     color: Colors.textMuted,
+  },
+  facts: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    padding: 10,
+    borderRadius: 14,
+    backgroundColor: Colors.surface,
+  },
+  fact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  factText: {
+    ...Typography.small,
+    fontSize: 12,
+    color: Colors.text,
+    flexShrink: 1,
+  },
+  amount: {
+    ...Typography.captionBold,
+    color: Colors.primaryDark,
+    marginLeft: 'auto',
   },
   cta: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xxs,
-    paddingTop: Spacing.xs,
-    borderTopWidth: 1,
-    borderTopColor: Colors.divider,
+    gap: 4,
   },
   ctaText: {
     ...Typography.captionBold,

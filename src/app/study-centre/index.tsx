@@ -1,27 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { SectionTitle } from '@/components/common/SectionTitle';
-import { FilterChips } from '@/components/study-centre/FilterChips';
-import { StudyCentreCard } from '@/components/study-centre/StudyCentreCard';
-import { StudyCentreSearchBar } from '@/components/study-centre/StudyCentreSearchBar';
+import { FlowHeader } from '@/components/booking/FlowParts';
+import { FilterSheet } from '@/components/study-centre/FilterSheet';
+import { HallListCard } from '@/components/study-centre/HallListCard';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
-import { CardRowSkeleton, ListSkeleton } from '@/components/ui/Skeleton';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { Colors } from '@/constants/colors';
-import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { Coordinates, DevicePosition, useLocation } from '@/hooks/useLocation';
 import { usePrograms, useStudyCentreLocations, useStudyCentres } from '@/hooks/useStudyCentres';
 import * as categoryService from '@/services/category.service';
-import * as profileService from '@/services/profile.service';
-import { FEATURED_LIMIT } from '@/services/studyCentre.service';
 import { Category } from '@/types/category';
-import { StudyCentre, StudyCentreSort } from '@/types/studyCentre';
+import { StudyCentreSort } from '@/types/studyCentre';
+import { DEFAULT_SPACE_KINDS, isBookableKind, openSpaceKind, spaceTypeIcon } from '@/utils/spaceType';
 import { createStyles } from '@/constants/theme';
 
 const NEAR_ME = 'Near Me';
@@ -82,7 +79,7 @@ export default function StudyCentreScreen() {
   }, []);
   const selectedCategory = categories.find((category) => category.id === filters.categoryId);
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
-  const [myProgramIds, setMyProgramIds] = useState<number[]>([]);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const selectedProgram = programs.find((program) => program.id === filters.programId);
   const sortBy = filters.sortBy ?? 'recommended';
 
@@ -122,22 +119,6 @@ export default function StudyCentreScreen() {
     }));
   }, [params.query, params.programId, params.categoryId, params.sort, setFilters]);
 
-  useFocusEffect(
-    useCallback(() => {
-      profileService
-        .getMyPrograms()
-        .then((items) => setMyProgramIds(items.map((item) => item.programId)))
-        .catch(() => undefined);
-    }, [])
-  );
-
-  /** Up to five halls: ones matching the student's exams first, then those with photos. */
-  const featured = useMemo(() => {
-    const score = (centre: StudyCentre) =>
-      Number(centre.programs.some((program) => myProgramIds.includes(program.id))) * 2 + Number(!!centre.imageUrl);
-    return [...studyCentres].sort((a, b) => score(b) - score(a)).slice(0, FEATURED_LIMIT);
-  }, [studyCentres, myProgramIds]);
-
   async function handleLocation(value: string | null) {
     const { latitude, longitude, radiusKm, city, nearCity, ...rest } = filters;
     if (value === NEAR_ME) {
@@ -165,124 +146,140 @@ export default function StudyCentreScreen() {
     setFilters((current) => ({ ...current, sortBy: key }));
   }
 
-  const isFiltered = Boolean(
-    filters.query?.trim() || filters.programId || filters.categoryId || filters.city || selectedLocation
-  );
+  const isFiltered = Boolean(filters.query?.trim() || filters.programId || filters.categoryId || filters.city || selectedLocation);
   const emptyTitle =
     selectedLocation === NEAR_ME
-      ? `No study centers within ${NEAR_ME_RADIUS_KM} km`
+      ? `No study halls within ${NEAR_ME_RADIUS_KM} km`
       : filters.query?.trim()
-        ? 'No study centers match your search'
+        ? 'No study halls match your search'
         : selectedCategory
           ? `No ${selectedCategory.name.toLowerCase()} listed yet`
-        : 'No study centers found';
-  const showFeatured = !filters.query?.trim() && featured.length > 1;
+          : 'No study halls found';
+
+  const kinds = categories.length > 0 ? categories : DEFAULT_SPACE_KINDS;
+  const activeFilters = Number(!!selectedLocation) + Number(!!filters.programId) + Number(sortBy !== 'recommended');
+  const where =
+    selectedLocation === NEAR_ME
+      ? matchedCity
+        ? `in ${matchedCity}`
+        : `within ${NEAR_ME_RADIUS_KM} km`
+      : selectedLocation
+        ? `in ${selectedLocation}`
+        : null;
+  const subtitle =
+    selectedLocation === NEAR_ME ? (placeName ?? (isLocating ? 'Finding you…' : 'Near you')) : (selectedLocation ?? 'All locations');
+  const count = total ?? studyCentres.length;
+  const resultLabel =
+    status === 'success' ? `Show ${count} study hall${count === 1 ? '' : 's'}` : 'Show study halls';
+
+  function clearAll() {
+    setSelectedLocation(null);
+    setFilters({ query: filters.query, sortBy: 'recommended' });
+  }
 
   const header = (
     <View style={styles.header}>
-      <View style={styles.titleRow}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/home'))}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={styles.back}>
-          <Ionicons name="arrow-back" size={22} color={Colors.text} />
-        </Pressable>
-        <Text style={styles.screenTitle}>Find a study space</Text>
-      </View>
-      <StudyCentreSearchBar
-        value={filters.query ?? ''}
-        onChangeText={(text) => setFilters({ ...filters, query: text })}
-        autoFocus={params.focus === '1'}
-      />
+      <FlowHeader title="Study halls" subtitle={subtitle} />
 
-      {categories.length > 0 ? (
-        <View style={styles.section}>
-          <Text style={styles.filterLabel}>Space</Text>
-          <FilterChips
-            options={categories.map((category) => category.name)}
-            selected={selectedCategory?.name ?? null}
-            onSelect={(value) =>
-              setFilters({ ...filters, categoryId: categories.find((category) => category.name === value)?.id })
-            }
-          />
-        </View>
-      ) : null}
-
-      <FilterChips
-        options={[NEAR_ME, ...locations.map((location) => location.city)]}
-        selected={selectedLocation}
-        onSelect={handleLocation}
-        leadingIcon="navigate-outline"
-      />
-      {selectedLocation === NEAR_ME && !isLocating ? (
-        <View style={styles.locationRow}>
-          <Ionicons name="location-outline" size={16} color={Colors.primary} />
-          <Text style={styles.locationText}>
-            {matchedCity
-              ? `Study centers in ${matchedCity}, your current city (exact distances aren't available for these centers yet)`
-              : `Within ${NEAR_ME_RADIUS_KM} km of ${placeName ?? 'your current location'}`}
-          </Text>
-        </View>
-      ) : null}
-      {isLocating ? <Text style={styles.note}>Finding study centers near you…</Text> : null}
-      {locationError ? <Text style={styles.note}>{locationError}</Text> : null}
-
-      {programs.length > 0 ? (
-        <View style={styles.section}>
-          <Text style={styles.filterLabel}>Exam</Text>
-          <FilterChips
-            options={programs.map((program) => program.name)}
-            selected={selectedProgram?.name ?? null}
-            onSelect={(value) =>
-              setFilters({ ...filters, programId: programs.find((program) => program.name === value)?.id })
-            }
-          />
-        </View>
-      ) : null}
-
-      <View style={styles.section}>
-        <Text style={styles.filterLabel}>Sort by</Text>
-        <FilterChips
-          options={SORTS.map((sort) => sort.label)}
-          selected={SORTS.find((sort) => sort.key === sortBy)?.label ?? null}
-          onSelect={(label) => handleSort(SORTS.find((sort) => sort.label === label)?.key ?? 'recommended')}
+      <View style={styles.search}>
+        <Ionicons name="search" size={20} color={Colors.primaryDark} />
+        <TextInput
+          value={filters.query ?? ''}
+          onChangeText={(text) => setFilters({ ...filters, query: text })}
+          placeholder="Search by name, area or city"
+          placeholderTextColor={Colors.textMuted}
+          autoFocus={params.focus === '1'}
+          returnKeyType="search"
+          accessibilityLabel="Search study halls"
+          style={styles.searchInput}
         />
+        {filters.query ? (
+          <Pressable onPress={() => setFilters({ ...filters, query: '' })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
+            <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
+          </Pressable>
+        ) : null}
       </View>
 
-      {status === 'success' && showFeatured ? (
-        <View style={styles.section}>
-          <SectionTitle title="Top picks for you" />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
-            {featured.map((centre) => (
-              <StudyCentreCard
-                key={centre.id}
-                studyCentre={centre}
-                onPress={() => router.push({ pathname: '/study-centre/[id]', params: { id: centre.id } })}
-              />
-            ))}
-          </ScrollView>
-        </View>
+      {/* Kinds of space: study halls is this page; the others open their Coming soon page. */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rowScroll} contentContainerStyle={styles.row}>
+        {kinds.map((kind) => {
+          const here = isBookableKind(kind.name);
+          return (
+            <Pressable
+              key={kind.id}
+              onPress={() => !here && openSpaceKind(kind)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: here }}
+              accessibilityHint={here ? undefined : 'Opens a coming soon page'}
+              style={[styles.kind, here && styles.kindOn]}>
+              {here ? (
+                <View style={styles.kindIcon}>
+                  <Ionicons name={spaceTypeIcon(kind.name)} size={15} color={Colors.white} />
+                </View>
+              ) : null}
+              <Text style={[styles.kindText, here && styles.kindTextOn]}>{kind.name}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      {/* Filters button, then the active filters (tap to remove), then quick toggles. */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rowScroll} contentContainerStyle={styles.row}>
+        <Pressable
+          onPress={() => setSheetOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Filters${activeFilters ? `, ${activeFilters} active` : ''}`}
+          style={styles.filtersButton}>
+          <Ionicons name="options-outline" size={16} color={Colors.primaryDark} />
+          <Text style={styles.filtersText}>Filters</Text>
+          {activeFilters > 0 ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{activeFilters}</Text>
+            </View>
+          ) : null}
+        </Pressable>
+        {selectedLocation ? (
+          <ActiveChip label={selectedLocation} onRemove={() => handleLocation(null)} />
+        ) : (
+          <QuickChip label={NEAR_ME} icon="navigate-outline" onPress={() => handleLocation(NEAR_ME)} />
+        )}
+        {selectedProgram ? (
+          <ActiveChip label={selectedProgram.name} onRemove={() => setFilters({ ...filters, programId: undefined })} />
+        ) : null}
+        {sortBy !== 'recommended' ? (
+          <ActiveChip label={SORTS.find((sort) => sort.key === sortBy)?.label ?? 'Sorted'} onRemove={() => handleSort('recommended')} />
+        ) : (
+          <QuickChip label="Price" icon="pricetag-outline" onPress={() => handleSort('priceLowToHigh')} />
+        )}
+      </ScrollView>
+
+      {isLocating ? <Text style={styles.note}>Finding study halls near you…</Text> : null}
+      {locationError ? <Text style={styles.note}>{locationError}</Text> : null}
+      {selectedLocation === NEAR_ME && matchedCity && !isLocating ? (
+        <Text style={styles.note}>Exact distances aren&apos;t available for these halls yet, so all halls in {matchedCity} are shown.</Text>
       ) : null}
 
-      {status === 'success' && studyCentres.length > 0 ? (
-        <SectionTitle title={`All centers${total ? ` (${total})` : ''}`} />
+      {status === 'success' ? (
+        <View style={styles.countRow}>
+          <Text style={styles.count} accessibilityLiveRegion="polite">
+            <Text style={styles.countStrong}>
+              {count} study hall{count === 1 ? '' : 's'}
+            </Text>
+            {where ? ` ${where}` : ''}
+          </Text>
+          <Pressable onPress={() => setSheetOpen(true)} accessibilityRole="button" accessibilityLabel="Change sort order" style={styles.sortButton}>
+            <Ionicons name="swap-vertical" size={16} color={Colors.primaryDark} />
+            <Text style={styles.sortText}>{SORTS.find((sort) => sort.key === sortBy)?.label}</Text>
+          </Pressable>
+        </View>
       ) : null}
-      {status === 'loading' || status === 'idle' ? (
-        <>
-          <CardRowSkeleton />
-          <ListSkeleton count={3} />
-        </>
-      ) : null}
-      {status === 'error' ? (
-        <ErrorMessage message={error ?? 'Unable to load study centers. Please try again.'} onRetry={refresh} />
-      ) : null}
+      {status === 'loading' || status === 'idle' ? <ListSkeleton count={3} /> : null}
+      {status === 'error' ? <ErrorMessage message={error ?? 'Unable to load study halls. Please try again.'} onRetry={refresh} /> : null}
     </View>
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <FlatList
         data={status === 'success' ? studyCentres : []}
         keyExtractor={(item) => item.id}
@@ -293,43 +290,87 @@ export default function StudyCentreScreen() {
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
         renderItem={({ item }) => (
-          <StudyCentreCard
-            variant="row"
-            studyCentre={item}
-            onPress={() => router.push({ pathname: '/study-centre/[id]', params: { id: item.id } })}
-          />
+          <View style={styles.item}>
+            <HallListCard centre={item} onPress={() => router.push({ pathname: '/study-centre/[id]', params: { id: item.id } })} />
+          </View>
         )}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={
           status === 'success' ? (
-            <View>
+            <View style={styles.item}>
               <EmptyState
                 icon="business-outline"
                 title={emptyTitle}
-                message={isFiltered ? 'Try another area, space, exam or search term.' : 'New study centers are added regularly. Check back soon.'}
+                message={isFiltered ? 'Try another area, exam or search term.' : 'New study halls are added regularly. Check back soon.'}
               />
-              {isFiltered ? (
-                <Button
-                  label="Show all study centers"
-                  variant="outline"
-                  onPress={() => {
-                    setSelectedLocation(null);
-                    setFilters({ sortBy: filters.sortBy });
-                  }}
-                />
-              ) : null}
+              {isFiltered ? <Button label="Show all study halls" variant="outline" onPress={clearAll} /> : null}
             </View>
           ) : undefined
         }
         ListFooterComponent={
           loadingMore ? (
-            <ActivityIndicator color={Colors.primary} style={styles.footerLoader} />
+            <View style={[styles.item, styles.footerLoader]}>
+              <ActivityIndicator color={Colors.primary} />
+            </View>
           ) : status === 'success' && studyCentres.length > 0 && !hasMore ? (
-            <Text style={styles.end}>You have seen all {studyCentres.length} centers</Text>
+            <Text style={styles.end}>You have seen all {studyCentres.length} study halls</Text>
           ) : undefined
         }
       />
+
+      <FilterSheet
+        visible={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        onClearAll={activeFilters > 0 ? clearAll : undefined}
+        resultLabel={resultLabel}
+        sections={[
+          {
+            title: 'Location',
+            options: [
+              { key: NEAR_ME, label: NEAR_ME, icon: 'navigate-outline' },
+              ...locations.map((location) => ({ key: location.city, label: location.city })),
+            ],
+            selected: selectedLocation,
+            onSelect: (key) => handleLocation(key),
+          },
+          ...(programs.length > 0
+            ? [
+                {
+                  title: 'Exam',
+                  options: programs.map((program) => ({ key: String(program.id), label: program.name })),
+                  selected: filters.programId != null ? String(filters.programId) : null,
+                  onSelect: (key: string | null) => setFilters({ ...filters, programId: key ? Number(key) : undefined }),
+                },
+              ]
+            : []),
+          {
+            title: 'Sort by',
+            options: SORTS.map((sort) => ({ key: sort.key, label: sort.label })),
+            selected: sortBy,
+            clearable: false,
+            onSelect: (key) => key && handleSort(key as StudyCentreSort),
+          },
+        ]}
+      />
     </SafeAreaView>
+  );
+}
+
+function ActiveChip({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <Pressable onPress={onRemove} accessibilityRole="button" accessibilityLabel={`Remove filter ${label}`} style={[styles.chip, styles.chipOn]}>
+      <Text style={[styles.chipText, styles.chipTextOn]}>{label}</Text>
+      <Ionicons name="close" size={14} color={Colors.white} />
+    </Pressable>
+  );
+}
+
+function QuickChip({ label, icon, onPress }: { label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={styles.chip}>
+      <Ionicons name={icon} size={15} color={Colors.text} />
+      <Text style={styles.chipText}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -339,69 +380,172 @@ const styles = createStyles(() => ({
     backgroundColor: Colors.background,
   },
   content: {
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.md,
-    paddingBottom: Spacing.xl,
+    paddingBottom: 32,
   },
   header: {
-    gap: Spacing.md,
-    marginBottom: Spacing.sm,
+    marginBottom: 12,
   },
-  titleRow: {
+  search: {
+    marginTop: 12,
+    marginHorizontal: 20,
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: Colors.field,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xs,
+    gap: 12,
+    paddingHorizontal: 16,
   },
-  back: {
-    width: 40,
-    height: 40,
-    marginLeft: -Spacing.xs,
+  searchInput: {
+    ...Typography.caption,
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    fontFamily: Typography.captionBold.fontFamily,
+    color: Colors.text,
+    paddingVertical: 0,
+    outlineStyle: 'none',
+  } as object,
+  rowScroll: {
+    flexGrow: 0,
+    marginTop: 12,
+  },
+  row: {
+    gap: 8,
+    paddingHorizontal: 20,
+  },
+  kind: {
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: 18,
+    backgroundColor: Colors.tile,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  kindOn: {
+    backgroundColor: Colors.brandDeep,
+    paddingLeft: 6,
+  },
+  kindIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  screenTitle: {
-    ...Typography.h2,
-    color: Colors.text,
+  kindText: {
+    ...Typography.captionBold,
+    color: Colors.primaryDark,
   },
-  section: {
-    gap: Spacing.xs,
-  },
-  filterLabel: {
-    ...Typography.small,
+  kindTextOn: {
+    fontFamily: Typography.h1.fontFamily,
     fontWeight: '700',
-    color: Colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
+    color: Colors.white,
   },
-  carousel: {
-    gap: Spacing.sm,
-    paddingBottom: Spacing.xs,
-    paddingRight: Spacing.lg,
-  },
-  separator: {
-    height: Spacing.sm,
-  },
-  locationRow: {
+  filtersButton: {
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: Colors.primaryDark,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xxs,
+    gap: 6,
   },
-  locationText: {
+  filtersText: {
+    ...Typography.captionBold,
+    fontFamily: Typography.h1.fontFamily,
+    fontWeight: '700',
+    color: Colors.primaryDark,
+  },
+  badge: {
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: Colors.brandDeep,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    ...Typography.small,
+    lineHeight: 14,
+    fontFamily: Typography.h1.fontFamily,
+    fontWeight: '700',
+    color: Colors.white,
+  },
+  chip: {
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: Colors.field,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  chipOn: {
+    backgroundColor: Colors.brandDeep,
+  },
+  chipText: {
     ...Typography.captionBold,
     color: Colors.text,
-    flexShrink: 1,
+  },
+  chipTextOn: {
+    color: Colors.white,
   },
   note: {
-    ...Typography.caption,
+    ...Typography.small,
+    fontSize: 12,
     color: Colors.textSecondary,
+    marginTop: 10,
+    marginHorizontal: 20,
+  },
+  countRow: {
+    marginTop: 16,
+    marginHorizontal: 20,
+    minHeight: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  count: {
+    ...Typography.captionBold,
+    color: '#4B5563',
+    flexShrink: 1,
+  },
+  countStrong: {
+    fontFamily: Typography.h1.fontFamily,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  sortButton: {
+    minHeight: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  sortText: {
+    ...Typography.captionBold,
+    fontFamily: Typography.h1.fontFamily,
+    fontWeight: '700',
+    color: Colors.primaryDark,
+  },
+  item: {
+    paddingHorizontal: 20,
+  },
+  separator: {
+    height: 16,
   },
   footerLoader: {
-    marginVertical: Spacing.md,
+    paddingVertical: 16,
   },
   end: {
     ...Typography.small,
     color: Colors.textMuted,
     textAlign: 'center',
-    marginTop: Spacing.md,
+    marginTop: 16,
   },
 }));

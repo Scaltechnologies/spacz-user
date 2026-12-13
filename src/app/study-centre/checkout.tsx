@@ -2,17 +2,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BookingSteps, FlowHeader, PrimaryCta, StickyFooter } from '@/components/booking/FlowParts';
 import { PriceBreakupCard } from '@/components/booking/PriceBreakupCard';
-import { ScreenContainer } from '@/components/common/ScreenContainer';
 import { RazorpayCheckout } from '@/components/payment/RazorpayCheckout';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Colors } from '@/constants/colors';
-import { Radius, Spacing } from '@/constants/spacing';
+import { Radius } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { formatCountdown, useCountdown } from '@/hooks/useCountdown';
 import { CheckoutOutcome, useCheckout } from '@/hooks/useCheckout';
@@ -25,9 +25,10 @@ import { formatDayAndDate } from '@/utils/date';
 import { formatCurrency } from '@/utils/formatting';
 import { createStyles } from '@/constants/theme';
 
+const HOLD_SECONDS = 10 * 60;
+
 export default function CheckoutScreen() {
   const { bookingId } = useLocalSearchParams<{ bookingId?: string }>();
-  const insets = useSafeAreaInsets();
   const user = useAuthStore((state) => state.user);
   const store = useBookingStore();
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -97,31 +98,34 @@ export default function CheckoutScreen() {
 
   if (phase === 'loading') {
     return (
-      <ScreenContainer title="Checkout" showBackButton>
+      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+        <FlowHeader title="Review and pay" />
         <View style={styles.skeleton}>
           <Skeleton height={88} radius={Radius.lg} />
           <Skeleton height={180} radius={Radius.lg} />
           <Skeleton height={120} radius={Radius.lg} />
         </View>
-      </ScreenContainer>
+      </SafeAreaView>
     );
   }
 
   if (phase === 'error' || !pricing) {
     return (
-      <ScreenContainer title="Checkout" showBackButton>
+      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+        <FlowHeader title="Review and pay" />
         <ErrorMessage
           message={checkout.error ?? 'Unable to load checkout.'}
           onRetry={checkout.seatLost ? () => router.back() : checkout.reload}
         />
         {checkout.seatLost ? <Text style={styles.centerHint}>Tap “Try again” to go back to the seat map.</Text> : null}
-      </ScreenContainer>
+      </SafeAreaView>
     );
   }
 
   if (phase === 'expired') {
     return (
-      <ScreenContainer title="Checkout" showBackButton>
+      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+        <FlowHeader title="Review and pay" />
         <View style={styles.expired}>
           <View style={[styles.iconCircle, { backgroundColor: Colors.warningLight }]}>
             <Ionicons name="time-outline" size={32} color={Colors.warning} />
@@ -142,7 +146,7 @@ export default function CheckoutScreen() {
           />
           <Button label="My bookings" variant="ghost" onPress={() => router.replace('/bookings')} />
         </View>
-      </ScreenContainer>
+      </SafeAreaView>
     );
   }
 
@@ -157,57 +161,69 @@ export default function CheckoutScreen() {
         : 'Reserve & pay at hall'
       : `${retrying ? 'Retry payment' : 'Pay'} ${formatCurrency(pricing.totalPrice)}`;
 
+  const holding = booking?.status === 'PENDING' && secondsLeft != null;
+  const urgent = holding && secondsLeft! < 120;
+
   return (
-    <ScreenContainer title="Checkout" showBackButton contentStyle={styles.screen}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      <FlowHeader title="Review and pay" subtitle={hallName} />
+      <BookingSteps step={3} />
+
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {booking?.status === 'PENDING' && secondsLeft != null ? (
-          <View style={[styles.holdBanner, secondsLeft < 120 && styles.holdBannerUrgent]} accessibilityLiveRegion="polite">
-            <Ionicons name="time-outline" size={18} color={secondsLeft < 120 ? Colors.error : Colors.warning} />
-            <Text style={styles.holdText}>
-              {seatWord} {seatLabel} {seatCount === 1 ? 'is' : 'are'} held for you ·{' '}
-              <Text style={styles.holdTime}>{formatCountdown(secondsLeft)}</Text> left to pay
-            </Text>
+        {holding ? (
+          <View style={[styles.hold, urgent && styles.holdUrgent]} accessibilityLiveRegion="polite">
+            <View style={styles.holdTop}>
+              <Ionicons name="timer-outline" size={20} color={urgent ? Colors.error : '#B45309'} />
+              <Text style={styles.holdText}>
+                {seatWord} held for you · <Text style={styles.holdTime}>{formatCountdown(secondsLeft!)}</Text> left
+              </Text>
+            </View>
+            <View style={styles.holdTrack}>
+              <View
+                style={[
+                  styles.holdBar,
+                  urgent && styles.holdBarUrgent,
+                  { width: `${Math.max(0, Math.min(100, (secondsLeft! / HOLD_SECONDS) * 100))}%` },
+                ]}
+              />
+            </View>
+            <Text style={styles.holdNote}>Finish paying before the timer runs out, or the {seatCount === 1 ? 'seat is' : 'seats are'} released.</Text>
           </View>
         ) : null}
 
-        <View style={styles.card}>
-          <Text style={styles.hall} numberOfLines={2}>
-            {hallName}
-          </Text>
-          <View style={styles.detailRow}>
-            <Ionicons name={seatCount === 1 ? 'body-outline' : 'people-outline'} size={16} color={Colors.primary} />
-            <Text style={styles.detail}>
-              {seatCount > 1 ? `${seatCount} seats: ` : 'Seat '}
-              {seatLabel}
-              {seatWhere ? ` · ${seatWhere}` : ''}
-            </Text>
+        <View style={styles.hallCard}>
+          <View style={styles.hallTop}>
+            <View style={styles.thumb}>
+              <Ionicons name="business" size={24} color={Colors.white} />
+            </View>
+            <View style={styles.hallText}>
+              <Text style={styles.hall} numberOfLines={2}>
+                {hallName}
+              </Text>
+              {booking ? (
+                <Text style={styles.reference} numberOfLines={1}>
+                  {group ? `Group ${group.reference} · ${group.seats.length} bookings` : `Booking ID ${booking.reference}`}
+                </Text>
+              ) : null}
+            </View>
           </View>
-          <View style={styles.detailRow}>
-            <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
-            <Text style={styles.detail}>
-              {formatDayAndDate(pricing.startDate)} → {formatDayAndDate(pricing.endDate)} ·{' '}
-              {bookingService.formatPlan(pricing.plan, pricing.units)}
-            </Text>
+          <View style={styles.rows}>
+            <DetailRow label={seatWord} value={`${seatLabel}${seatWhere ? ` · ${seatWhere}` : ''}`} />
+            <DetailRow label="Plan" value={bookingService.formatPlan(pricing.plan, pricing.units)} />
+            <DetailRow label="Dates" value={`${formatDayAndDate(pricing.startDate)} → ${formatDayAndDate(pricing.endDate)}`} />
+            {user?.fullName ? <DetailRow label="Booked for" value={user.fullName} /> : null}
           </View>
-          {booking ? (
-            <Text style={styles.reference}>
-              {group ? `Group ${group.reference} · ${group.seats.length} bookings` : `Booking ID ${booking.reference}`}
-            </Text>
-          ) : null}
         </View>
 
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Price details</Text>
-          <PriceBreakupCard seatNumbers={seatNumbers} quote={pricing} />
-          <Text style={styles.fineprint}>Calculated by SPACZ at the current rates. You pay exactly this amount.</Text>
-        </View>
+        <PriceBreakupCard seatNumbers={seatNumbers} quote={pricing} />
+        <Text style={styles.fineprint}>Calculated by SPACZ at the current rates. You pay exactly this amount.</Text>
 
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Payment method</Text>
-          {mode == null ? (
-            <Text style={styles.warning}>Payments are not available on this server yet. Please try again later.</Text>
-          ) : (
-            allowed.map((option) => (
+        <Text style={styles.sectionTitle}>Pay with</Text>
+        {mode == null ? (
+          <Text style={styles.warning}>Payments are not available on this server yet. Please try again later.</Text>
+        ) : (
+          <View style={styles.methods} accessibilityRole="radiogroup">
+            {allowed.map((option) => (
               <MethodOption
                 key={option}
                 method={option}
@@ -215,9 +231,9 @@ export default function CheckoutScreen() {
                 disabled={busy}
                 onPress={() => checkout.setMethod(option)}
               />
-            ))
-          )}
-        </View>
+            ))}
+          </View>
+        )}
 
         {checkout.notice ? (
           <View style={[styles.message, styles.messageNotice]}>
@@ -242,28 +258,40 @@ export default function CheckoutScreen() {
             }}
           />
         ) : null}
+
+        <View style={styles.refund}>
+          <Ionicons name="shield-checkmark-outline" size={16} color={Colors.textSecondary} />
+          <Text style={styles.refundText}>
+            {method === 'PAY_AT_HALL'
+              ? 'Pay the amount at the study center counter. Your seat is confirmed once the hall records your payment.'
+              : 'Online payments are processed by Razorpay. Your seat is confirmed once SPACZ verifies the payment.'}
+          </Text>
+        </View>
+
+        {booking ? (
+          <Pressable
+            onPress={() => setConfirmCancel(true)}
+            disabled={busy}
+            accessibilityRole="button"
+            style={styles.cancelLink}
+            hitSlop={6}>
+            <Text style={[styles.cancelText, busy && styles.cancelTextOff]}>
+              {seatCount === 1 ? 'Cancel booking' : 'Cancel all seats'}
+            </Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, Spacing.sm) + Spacing.xs }]}>
-        <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Total</Text>
-          <Text style={styles.total}>{formatCurrency(pricing.totalPrice)}</Text>
-        </View>
-        <Button
-          label={phase === 'verifying' ? 'Verifying payment…' : payLabel}
+      <StickyFooter>
+        <PrimaryCta
+          label={phase === 'verifying' ? 'Verifying payment…' : method === 'PAY_AT_HALL' ? payLabel : `${payLabel} securely`}
           onPress={checkout.pay}
           loading={busy}
           disabled={mode == null || checkout.seatLost}
+          icon={method === 'PAY_AT_HALL' ? 'storefront-outline' : 'lock-closed'}
+          iconPosition="start"
         />
-        {booking ? (
-          <Button
-            label={seatCount === 1 ? 'Cancel booking' : 'Cancel all seats'}
-            variant="ghost"
-            onPress={() => setConfirmCancel(true)}
-            disabled={busy}
-          />
-        ) : null}
-      </View>
+      </StickyFooter>
 
       <RazorpayCheckout
         payment={payment}
@@ -286,7 +314,16 @@ export default function CheckoutScreen() {
         onConfirm={handleCancel}
         onCancel={() => setConfirmCancel(false)}
       />
-    </ScreenContainer>
+    </SafeAreaView>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.detailRow}>
+      <Text style={styles.detailLabel}>{label}</Text>
+      <Text style={styles.detailValue}>{value}</Text>
+    </View>
   );
 }
 
@@ -297,7 +334,7 @@ const METHOD_INFO: Record<PaymentMethod, { title: string; body: string; icon: ke
     icon: 'card-outline',
   },
   PAY_AT_HALL: {
-    title: 'Pay at hall',
+    title: 'Pay at the hall',
     body: 'Reserve now and pay at the study center counter. Your seat is confirmed once the hall records your payment.',
     icon: 'storefront-outline',
   },
@@ -322,106 +359,183 @@ function MethodOption({
       accessibilityRole="radio"
       accessibilityState={{ checked: selected, disabled }}
       style={[styles.method, selected && styles.methodSelected]}>
-      <Ionicons name={info.icon} size={22} color={selected ? Colors.primary : Colors.textSecondary} />
+      <View style={[styles.methodIcon, selected && styles.methodIconOn]}>
+        <Ionicons name={info.icon} size={20} color={selected ? Colors.white : Colors.primaryDark} />
+      </View>
       <View style={styles.methodText}>
         <Text style={styles.methodTitle}>{info.title}</Text>
         <Text style={styles.methodBody}>{info.body}</Text>
       </View>
       <Ionicons
         name={selected ? 'radio-button-on' : 'radio-button-off'}
-        size={20}
-        color={selected ? Colors.primary : Colors.textMuted}
+        size={22}
+        color={selected ? Colors.brandDeep : Colors.textMuted}
       />
     </Pressable>
   );
 }
 
 const styles = createStyles(() => ({
-  screen: {
+  container: {
     flex: 1,
-    paddingHorizontal: 0,
+    backgroundColor: Colors.background,
   },
   scroll: {
     flex: 1,
   },
   skeleton: {
-    gap: Spacing.md,
-    paddingTop: Spacing.sm,
+    gap: 16,
+    padding: 20,
   },
   content: {
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.lg,
-    gap: Spacing.md,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 24,
+    gap: 14,
   },
-  holdBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    padding: Spacing.sm,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.warningLight,
+  hold: {
+    padding: 14,
+    borderRadius: 18,
+    backgroundColor: '#FEF5E7',
+    gap: 8,
   },
-  holdBannerUrgent: {
+  holdUrgent: {
     backgroundColor: Colors.errorLight,
   },
+  holdTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   holdText: {
-    ...Typography.caption,
-    color: Colors.text,
+    ...Typography.captionBold,
+    color: '#7C4A03',
     flex: 1,
   },
   holdTime: {
-    ...Typography.captionBold,
+    fontFamily: Typography.h1.fontFamily,
+    fontWeight: '800',
   },
-  card: {
+  holdTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(180, 83, 9, 0.15)',
+    overflow: 'hidden',
+  },
+  holdBar: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#F59E0B',
+  },
+  holdBarUrgent: {
+    backgroundColor: Colors.error,
+  },
+  holdNote: {
+    ...Typography.small,
+    fontSize: 12,
+    color: '#7C4A03',
+  },
+  hallCard: {
+    borderRadius: 20,
+    padding: 16,
+    gap: 14,
+    backgroundColor: Colors.background,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: Radius.lg,
-    padding: Spacing.md,
-    gap: Spacing.xs,
+    shadowColor: '#123B6D',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 2,
   },
-  hall: {
-    ...Typography.h3,
-    color: Colors.text,
-  },
-  detailRow: {
+  hallTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xs,
+    gap: 12,
   },
-  detail: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
+  thumb: {
+    width: 56,
+    height: 56,
+    borderRadius: 14,
+    backgroundColor: Colors.brandDeep,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hallText: {
     flex: 1,
+    minWidth: 0,
+  },
+  hall: {
+    ...Typography.bodyBold,
+    fontSize: 16,
+    color: Colors.primaryDark,
   },
   reference: {
     ...Typography.small,
-    color: Colors.textMuted,
+    fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  rows: {
+    gap: 8,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  detailLabel: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    width: 84,
+  },
+  detailValue: {
+    ...Typography.captionBold,
+    color: Colors.text,
+    flex: 1,
+    textAlign: 'right',
   },
   sectionTitle: {
     ...Typography.bodyBold,
-    color: Colors.text,
-    marginBottom: Spacing.xxs,
+    color: Colors.primaryDark,
+    marginTop: 4,
   },
   fineprint: {
     ...Typography.small,
+    fontSize: 12,
     color: Colors.textMuted,
+    marginTop: -6,
   },
   warning: {
     ...Typography.caption,
     color: Colors.error,
   },
+  methods: {
+    gap: 10,
+  },
   method: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.sm,
-    padding: Spacing.sm,
-    borderRadius: Radius.md,
-    borderWidth: 1.5,
+    gap: 12,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
     borderColor: Colors.border,
   },
   methodSelected: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primaryLight,
+    borderWidth: 2,
+    borderColor: Colors.brandDeep,
+    backgroundColor: '#F5F9FF',
+    padding: 13,
+  },
+  methodIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: Colors.tile,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  methodIconOn: {
+    backgroundColor: Colors.brandDeep,
   },
   methodText: {
     flex: 1,
@@ -429,17 +543,19 @@ const styles = createStyles(() => ({
   },
   methodTitle: {
     ...Typography.bodyBold,
-    color: Colors.text,
+    fontSize: 15,
+    color: Colors.primaryDark,
   },
   methodBody: {
     ...Typography.small,
+    fontSize: 12,
     color: Colors.textSecondary,
   },
   message: {
     flexDirection: 'row',
-    gap: Spacing.xs,
-    padding: Spacing.sm,
-    borderRadius: Radius.md,
+    gap: 8,
+    padding: 12,
+    borderRadius: 14,
   },
   messageNotice: {
     backgroundColor: Colors.warningLight,
@@ -452,32 +568,35 @@ const styles = createStyles(() => ({
     color: Colors.text,
     flex: 1,
   },
-  footer: {
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.sm,
-    gap: Spacing.xs,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-    backgroundColor: Colors.background,
-  },
-  totalRow: {
+  refund: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
+    gap: 8,
+    alignItems: 'flex-start',
   },
-  totalLabel: {
-    ...Typography.caption,
+  refundText: {
+    ...Typography.small,
+    fontSize: 12,
     color: Colors.textSecondary,
+    flex: 1,
   },
-  total: {
-    ...Typography.h2,
-    color: Colors.text,
+  cancelLink: {
+    alignSelf: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  cancelText: {
+    ...Typography.captionBold,
+    color: Colors.error,
+  },
+  cancelTextOff: {
+    opacity: 0.5,
   },
   expired: {
     alignItems: 'center',
-    gap: Spacing.sm,
-    paddingTop: Spacing.xxl,
-    paddingHorizontal: Spacing.md,
+    gap: 12,
+    paddingTop: 48,
+    paddingHorizontal: 20,
   },
   iconCircle: {
     width: 64,
@@ -494,7 +613,7 @@ const styles = createStyles(() => ({
     ...Typography.body,
     color: Colors.textSecondary,
     textAlign: 'center',
-    marginBottom: Spacing.md,
+    marginBottom: 16,
   },
   centerHint: {
     ...Typography.caption,

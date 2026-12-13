@@ -1,0 +1,30 @@
+# Netlify config for the SPACZ user web app (Expo Router, web.output = "static").
+# Set EXPO_PUBLIC_API_BASE_URL in Netlify → Site configuration → Environment variables
+# (production: https://api.spacz.in). No secrets belong in this file.
+
+[build]
+  command = "npx expo export -p web"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# Static export writes one HTML file per route. Hall and booking IDs are only known at
+# runtime, so their URLs are served by the generated [id] shells; the router reads the
+# real ID from the address bar. Existing files (e.g. /study-centre/seat-map.html) win
+# over these rules because they are not forced.
+[[redirects]]
+  from = "/study-centre/:id"
+  to = "/study-centre/[id].html"
+  status = 200
+
+[[redirects]]
+  from = "/bookings/:id"
+  to = "/bookings/[id].html"
+  status = 200
+
+# Anything else unknown: Expo's generated not-found page.
+[[redirects]]
+  from = "/*"
+  to = "/+not-found.html"
+  status = 404
