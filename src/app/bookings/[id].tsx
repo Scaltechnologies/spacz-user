@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ScreenContainer } from '@/components/common/ScreenContainer';
@@ -25,7 +25,6 @@ export default function BookingDetailsScreen() {
   const [booking, setBooking] = useState<Booking | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
-  const [isPaying, setIsPaying] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
 
   const load = useCallback(() => {
@@ -37,22 +36,18 @@ export default function BookingDetailsScreen() {
       .catch((err) => setLoadError(errorMessage(err, 'Booking not found')));
   }, [id]);
 
-  useEffect(() => {
-    Promise.resolve().then(load);
-  }, [load]);
+  // Reload on every visit, so the status is fresh after returning from checkout.
+  useFocusEffect(
+    useCallback(() => {
+      Promise.resolve().then(load);
+    }, [load])
+  );
 
-  // The backend has no payment API; POST /api/bookings/{id}/confirm is its post-payment step.
-  async function handlePayNow() {
+  // Checkout (online or Pay at Hall); the booking is confirmed by the server once its payment succeeds.
+  function handlePayNow() {
     if (!booking) return;
-    setIsPaying(true);
     setPayError(null);
-    try {
-      setBooking(await bookingService.confirmBooking(booking.id));
-    } catch (err) {
-      setPayError(errorMessage(err, 'Could not confirm booking'));
-    } finally {
-      setIsPaying(false);
-    }
+    router.push(`/payment/${booking.id}`);
   }
 
   function handleCancel() {
@@ -132,7 +127,7 @@ export default function BookingDetailsScreen() {
         </View>
 
         {booking.status === 'PENDING' ? (
-          <Button label="Pay Now" onPress={handlePayNow} loading={isPaying} style={styles.payButton} />
+          <Button label="Pay Now" onPress={handlePayNow} style={styles.payButton} />
         ) : null}
         {canCancel ? (
           <Button

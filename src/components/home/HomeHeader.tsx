@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { Colors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
@@ -13,7 +14,10 @@ interface HomeHeaderProps {
 export function HomeHeader({ name, aspirations = [] }: HomeHeaderProps) {
   return (
     <View style={styles.container}>
-      <Text style={styles.logo}>SPACZ</Text>
+      <View style={styles.topRow}>
+        <Text style={styles.logo}>SPACZ</Text>
+        <NotificationBell />
+      </View>
       <Text style={styles.greeting}>Hey! 👋</Text>
       <Text style={styles.name}>{name}</Text>
       {aspirations.length > 0 ? (
@@ -28,11 +32,16 @@ const styles = StyleSheet.create({
     gap: 2,
     marginBottom: Spacing.lg,
   },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: Spacing.sm,
+  },
   logo: {
     ...Typography.captionBold,
     color: Colors.primary,
     letterSpacing: 2,
-    marginBottom: Spacing.sm,
   },
   greeting: {
     ...Typography.h2,

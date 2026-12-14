@@ -1,4 +1,3 @@
-import { Config } from '@/constants/config';
 import { request } from '@/services/api';
 import {
   Booking,
@@ -89,14 +88,6 @@ export async function getMyBookings(status?: BookingStatus): Promise<Booking[]> 
 /** GET /api/bookings/{id} */
 export async function getBookingById(id: string): Promise<Booking> {
   return toBooking(await request<BookingResponse>(`/api/bookings/${id}`));
-}
-
-/** POST /api/bookings/{id}/confirm — the backend's post-payment confirmation step. */
-export async function confirmBooking(id: string): Promise<Booking> {
-  if (!Config.features.payments) {
-    throw new Error(`Online payment is not available yet. Please contact ${Config.supportEmail} to complete this booking.`);
-  }
-  return toBooking(await request<BookingResponse>(`/api/bookings/${id}/confirm`, { method: 'POST' }));
 }
 
 /** POST /api/bookings/{id}/cancel */

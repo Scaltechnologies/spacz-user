@@ -8,6 +8,7 @@ import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
 
+import { InAppBanner } from '@/components/notifications/InAppBanner';
 import { Loader } from '@/components/ui/Loader';
 import { useAuthStore } from '@/store/authStore';
 
@@ -41,13 +42,18 @@ export default function RootLayout() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="(auth)" />
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="study-centre" />
-      <Stack.Screen name="bookings" />
-      <Stack.Screen name="profile" />
-      <Stack.Screen name="offers" />
-    </Stack>
+    <>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="study-centre" />
+        <Stack.Screen name="bookings" />
+        <Stack.Screen name="payment" />
+        <Stack.Screen name="notifications" />
+        <Stack.Screen name="profile" />
+        <Stack.Screen name="offers" />
+      </Stack>
+      <InAppBanner />
+    </>
   );
 }

@@ -49,5 +49,7 @@ export async function removeItem(key: string): Promise<void> {
 export const StorageKeys = {
   authToken: 'spacz.auth.token',
   refreshToken: 'spacz.auth.refreshToken',
+  /** + paymentId: the one-time Pay at Hall QR payload and code, shown again after a restart. */
+  payAtHallPassPrefix: 'spacz.payAtHall.pass.',
 } as const;
 

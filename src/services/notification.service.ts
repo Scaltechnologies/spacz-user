@@ -1,28 +1,81 @@
 import { request } from '@/services/api';
 import { PageResponse } from '@/types/common';
-import { AppNotification } from '@/types/notification';
+import {
+  AppNotification,
+  DevicePlatform,
+  NotificationCategory,
+  NotificationCategoryInfo,
+  NotificationPreference,
+} from '@/types/notification';
 
-interface ActivityResponse {
-  id: number;
-  type: string;
-  description: string | null;
-  createdAt: string;
+/**
+ * The signed-in student's notifications (notification-service, /api/notifications/…).
+ * Never call the bare GET /api/notifications: that is admin-service's offers + updates feed.
+ */
+const BASE = '/api/notifications';
+
+/** Public: labels and Android channel ids. */
+export function getCategories(): Promise<NotificationCategoryInfo[]> {
+  return request<NotificationCategoryInfo[]>(`${BASE}/categories`, { auth: false });
 }
 
-/** "BOOKING_CONFIRMED" -> "Booking confirmed" */
-function titleForType(type: string): string {
-  const words = type.replace(/_/g, ' ').toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
+/** Inbox page, newest first (personal notifications + student announcements). */
+export function getInbox(params: {
+  category?: NotificationCategory;
+  unreadOnly?: boolean;
+  page?: number;
+  size?: number;
+}): Promise<PageResponse<AppNotification>> {
+  return request<PageResponse<AppNotification>>(`${BASE}/inbox`, {
+    query: {
+      category: params.category,
+      unreadOnly: params.unreadOnly || undefined,
+      page: params.page ?? 0,
+      size: params.size ?? 20,
+    },
+  });
 }
 
-/** GET /api/users/me/activity — the student's history, newest first. */
-export async function getNotifications(): Promise<AppNotification[]> {
-  const page = await request<PageResponse<ActivityResponse>>('/api/users/me/activity', { query: { size: 50 } });
-  return page.content.map((item) => ({
-    id: String(item.id),
-    title: titleForType(item.type),
-    message: item.description,
-    postedOn: item.createdAt,
-    validTill: null,
-  }));
+export async function getUnreadCount(): Promise<number> {
+  const body = await request<{ unread: number }>(`${BASE}/inbox/unread-count`);
+  return body.unread ?? 0;
+}
+
+/** One notification; 404 when it is no longer in this inbox. */
+export function getNotification(id: number): Promise<AppNotification> {
+  return request<AppNotification>(`${BASE}/inbox/${id}`);
+}
+
+export function markRead(id: number): Promise<AppNotification> {
+  return request<AppNotification>(`${BASE}/inbox/${id}/read`, { method: 'POST' });
+}
+
+export async function markAllRead(): Promise<number> {
+  const body = await request<{ updated: number }>(`${BASE}/inbox/read-all`, { method: 'POST' });
+  return body.updated ?? 0;
+}
+
+export function deleteNotification(id: number): Promise<void> {
+  return request<void>(`${BASE}/inbox/${id}`, { method: 'DELETE' });
+}
+
+/** Register this phone's FCM token for push (safe to repeat). */
+export function registerDevice(input: { token: string; platform: DevicePlatform; appVersion?: string }) {
+  return request(`${BASE}/devices`, { method: 'POST', body: { ...input, app: 'USER_APP' } });
+}
+
+/** Stop push to this phone. Needs auth: call before the session is cleared. */
+export function unregisterDevice(token: string) {
+  return request(`${BASE}/devices/unregister`, { method: 'POST', body: { token } });
+}
+
+export function getPreferences(): Promise<NotificationPreference[]> {
+  return request<NotificationPreference[]>(`${BASE}/preferences`);
+}
+
+/** Send only the categories that changed; returns the full list. */
+export function updatePreferences(
+  changes: { category: NotificationCategory; pushEnabled: boolean }[]
+): Promise<NotificationPreference[]> {
+  return request<NotificationPreference[]>(`${BASE}/preferences`, { method: 'PUT', body: { preferences: changes } });
 }

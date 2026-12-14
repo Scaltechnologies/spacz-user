@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -26,33 +26,24 @@ export default function ConfirmationScreen() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [payError, setPayError] = useState<string | null>(null);
-  const [isPaying, setIsPaying] = useState(false);
   const resetBookingStore = useBookingStore((state) => state.reset);
 
-  useEffect(() => {
-    const ids = (bookingIds ?? '').split(',').filter(Boolean);
-    if (ids.length === 0) return;
-    Promise.all(ids.map((id) => bookingService.getBookingById(id)))
-      .then(setBookings)
-      .catch((err) => setLoadError(errorMessage(err, 'Failed to load booking')))
-      .finally(() => setIsLoading(false));
-  }, [bookingIds]);
+  // Reload on every visit, so the status is fresh after returning from checkout.
+  useFocusEffect(
+    useCallback(() => {
+      const ids = (bookingIds ?? '').split(',').filter(Boolean);
+      if (ids.length === 0) return;
+      Promise.all(ids.map((id) => bookingService.getBookingById(id)))
+        .then(setBookings)
+        .catch((err) => setLoadError(errorMessage(err, 'Failed to load booking')))
+        .finally(() => setIsLoading(false));
+    }, [bookingIds])
+  );
 
-  // The backend has no payment API; POST /api/bookings/{id}/confirm is its post-payment step.
-  async function handlePayNow() {
-    setIsPaying(true);
-    setPayError(null);
-    try {
-      const updated = await Promise.all(
-        bookings.map((item) => (item.status === 'PENDING' ? bookingService.confirmBooking(item.id) : item))
-      );
-      setBookings(updated);
-    } catch (err) {
-      setPayError(errorMessage(err, 'Could not confirm booking'));
-    } finally {
-      setIsPaying(false);
-    }
+  // One payment per booking: open checkout for the first one still unpaid.
+  function handlePayNow() {
+    const unpaid = bookings.find((item) => item.status === 'PENDING');
+    if (unpaid) router.push(`/payment/${unpaid.id}`);
   }
 
   function handleBackToHome() {
@@ -134,10 +125,9 @@ export default function ConfirmationScreen() {
                   <Text style={styles.dueAmount}>{formatCurrency(amount)}</Text>
                   <Text style={styles.dateLabel}>Total Due</Text>
                 </View>
-                <Button label="Pay Now" onPress={handlePayNow} loading={isPaying} />
+                <Button label="Pay Now" onPress={handlePayNow} />
               </View>
             ) : null}
-            {payError ? <Text style={styles.payError}>{payError}</Text> : null}
           </View>
         </Card>
 

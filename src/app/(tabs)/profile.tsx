@@ -30,7 +30,7 @@ export default function ProfileScreen() {
           {Config.features.documents ? (
             <ProfileMenuItem icon="document-text-outline" label="My Documents" onPress={() => router.push('/profile/documents')} />
           ) : null}
-          <ProfileMenuItem icon="notifications-outline" label="Notifications" onPress={() => router.push('/profile/notifications')} />
+          <ProfileMenuItem icon="notifications-outline" label="Notifications" onPress={() => router.push('/notifications')} />
           <ProfileMenuItem icon="help-circle-outline" label="Visit Help Center" onPress={() => router.push('/profile/help-center')} />
           {Config.features.feedback ? (
             <ProfileMenuItem icon="chatbubble-ellipses-outline" label="Give us feedback" onPress={() => router.push('/profile/feedback')} />
