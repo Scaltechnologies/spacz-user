@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
@@ -62,7 +63,21 @@ export default function MyBookingsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <FlowHeader title="My bookings" subtitle={status === 'success' ? `${bookings.length} booking${bookings.length === 1 ? '' : 's'}` : null} />
+      <FlowHeader
+        title="My bookings"
+        subtitle={status === 'success' ? `${bookings.length} booking${bookings.length === 1 ? '' : 's'}` : null}
+        right={
+          <Pressable
+            onPress={() => router.push('/transfers')}
+            accessibilityRole="button"
+            accessibilityLabel="My transfer requests"
+            hitSlop={6}
+            style={styles.transfersLink}>
+            <Ionicons name="swap-horizontal" size={16} color={Colors.primaryDark} />
+            <Text style={styles.transfersText}>Transfers</Text>
+          </Pressable>
+        }
+      />
       <View style={styles.tabs} accessibilityRole="tablist">
         {FILTERS.map((option) => {
           const on = option === statusFilter;
@@ -109,6 +124,19 @@ export default function MyBookingsScreen() {
 }
 
 const styles = createStyles(() => ({
+  transfersLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: Colors.tile,
+  },
+  transfersText: {
+    ...Typography.captionBold,
+    color: Colors.primaryDark,
+  },
   container: {
     flex: 1,
     backgroundColor: Colors.background,

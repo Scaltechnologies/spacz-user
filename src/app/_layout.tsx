@@ -79,6 +79,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="study-centre" />
         <Stack.Screen name="bookings" />
+        <Stack.Screen name="transfers" />
         <Stack.Screen name="profile" />
         <Stack.Screen name="offers" />
         <Stack.Screen name="coming-soon" />

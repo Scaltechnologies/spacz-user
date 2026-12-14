@@ -30,6 +30,8 @@ export default function NotificationsScreen() {
     if (!notification.read) markRead(notification.id);
     if (notification.entityType === 'BOOKING' && notification.entityId) {
       router.push({ pathname: '/bookings/[id]', params: { id: notification.entityId } });
+    } else if (notification.entityType === 'BOOKING_TRANSFER') {
+      router.push('/transfers');
     } else if (notification.entityType === 'PAYMENT') {
       router.push('/profile/payments');
     }

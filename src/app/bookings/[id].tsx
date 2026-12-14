@@ -21,9 +21,11 @@ import { formatCountdown, useCountdown } from '@/hooks/useCountdown';
 import { errorMessage } from '@/services/api';
 import * as bookingService from '@/services/booking.service';
 import * as paymentService from '@/services/payment.service';
+import * as transferService from '@/services/transfer.service';
 import { Booking } from '@/types/booking';
 import { BookingTimeline, Payment } from '@/types/payment';
-import { formatDayAndDate, todayIso } from '@/utils/date';
+import { BookingTransferInfo } from '@/types/transfer';
+import { formatDateTime, formatDayAndDate, todayIso } from '@/utils/date';
 import { formatCurrency } from '@/utils/formatting';
 import { createStyles } from '@/constants/theme';
 
@@ -39,25 +41,41 @@ export default function BookingDetailsScreen() {
   const [reason, setReason] = useState('');
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [transfer, setTransfer] = useState<BookingTransferInfo | null>(null);
+  // Set when this booking was transferred to someone else: the student only sees their request.
+  const [transferredAway, setTransferredAway] = useState<BookingTransferInfo | null>(null);
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const holdLeft = useCountdown(booking?.status === 'PENDING' ? booking.holdExpiresAt : null);
 
   const load = useCallback(async () => {
     if (!id) return;
     setLoadError(null);
     try {
-      const [nextBooking, nextPayment, nextTimeline] = await Promise.all([
+      const [nextBooking, nextPayment, nextTimeline, nextTransfer] = await Promise.all([
         bookingService.getBookingById(id, { withImage: true }),
         paymentService.getLatestPaymentForBooking(id).catch(() => null),
         paymentService.getBookingTimeline(id).catch(() => null),
+        transferService.getBookingTransferInfo(id).catch(() => null),
       ]);
       setBooking(nextBooking);
       setPayment(nextPayment);
       setTimeline(nextTimeline);
+      setTransfer(nextTransfer);
+      setTransferredAway(null);
       if (nextPayment?.paymentMethod === 'PAY_AT_HALL') {
         setPass(await paymentService.getPayAtHallPass(nextPayment.paymentId));
       }
     } catch (err) {
-      setLoadError(errorMessage(err, 'Booking not found'));
+      // A booking the student transferred to someone else is no longer theirs to open; say what happened.
+      const info = await transferService.getBookingTransferInfo(id).catch(() => null);
+      if (info && !info.owner) {
+        setTransferredAway(info);
+        setBooking(null);
+      } else {
+        setLoadError(errorMessage(err, 'Booking not found'));
+      }
     }
   }, [id]);
 
@@ -99,6 +117,48 @@ export default function BookingDetailsScreen() {
     }
   }
 
+  async function withdrawTransfer() {
+    const request = transfer?.latestRequest;
+    if (!request) return;
+    setWithdrawing(true);
+    setWithdrawError(null);
+    try {
+      await transferService.cancelTransfer(request.id);
+      setConfirmWithdraw(false);
+      await load();
+    } catch (err) {
+      setWithdrawError(errorMessage(err, 'Could not cancel the transfer request'));
+      await load();
+    } finally {
+      setWithdrawing(false);
+    }
+  }
+
+  if (transferredAway) {
+    const request = transferredAway.latestRequest;
+    return (
+      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+        <FlowHeader title="Booking details" subtitle={request ? `#${request.bookingReference}` : undefined} />
+        <View style={styles.content}>
+          <View style={styles.card}>
+            <View style={styles.transferHead}>
+              <Ionicons name="swap-horizontal" size={20} color={Colors.primaryDark} />
+              <Text style={styles.sectionTitle}>Membership transferred</Text>
+            </View>
+            {request ? (
+              <Text style={styles.muted}>
+                Seat {request.seatNumber} at {request.studyCentreName} now belongs to {request.recipientName} (
+                {request.recipientSpaczId}){request.reviewedAt ? ` since ${formatDateTime(request.reviewedAt)}` : ''}. It no
+                longer appears in your bookings.
+              </Text>
+            ) : null}
+          </View>
+          <PrimaryCta label="View my transfer requests" onPress={() => router.replace('/transfers')} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   if (loadError) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
@@ -120,7 +180,12 @@ export default function BookingDetailsScreen() {
   }
 
   const today = todayIso();
-  const canCancel = bookingService.canCancel(booking, today);
+  const pendingTransfer = transfer?.latestRequest?.status === 'PENDING' ? transfer.latestRequest : null;
+  const lastTransfer = transfer?.latestRequest ?? null;
+  // The API refuses to cancel a booking while a transfer request waits for the hall.
+  const canCancel = bookingService.canCancel(booking, today) && !pendingTransfer;
+  const showTransfer =
+    !!transfer && (booking.status === 'CONFIRMED' || !!transfer.receivedFrom || !!lastTransfer) && booking.validTo >= today;
   const awaitingPayment = bookingService.isAwaitingPayment(booking);
   const payAtHallOpen = payment?.paymentMethod === 'PAY_AT_HALL' && paymentService.isOpenPayment(payment);
   const paid = booking.status === 'CONFIRMED' || booking.status === 'COMPLETED';
@@ -184,6 +249,65 @@ export default function BookingDetailsScreen() {
             <InfoRow icon="information-circle-outline" label="Cancellation" value={booking.cancellationReason} />
           ) : null}
         </View>
+
+        {transfer?.receivedFrom ? (
+          <View style={styles.receivedBanner}>
+            <Ionicons name="gift-outline" size={18} color={Colors.successText} />
+            <Text style={styles.holdText}>
+              Transferred to you by <Text style={styles.bold}>{transfer.receivedFrom.displayName}</Text> on{' '}
+              {formatDateTime(transfer.receivedFrom.transferredAt)}.
+            </Text>
+          </View>
+        ) : null}
+
+        {showTransfer && transfer ? (
+          <View style={styles.card}>
+            <View style={styles.transferHead}>
+              <Ionicons name="swap-horizontal" size={18} color={Colors.primaryDark} />
+              <Text style={styles.sectionTitle}>Membership transfer</Text>
+            </View>
+            {pendingTransfer ? (
+              <>
+                <Text style={styles.muted}>
+                  Waiting for the hall to accept your request to transfer this seat to{' '}
+                  <Text style={styles.bold}>{pendingTransfer.recipientName}</Text> ({pendingTransfer.recipientSpaczId}). It stays
+                  yours until then.
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    setWithdrawError(null);
+                    setConfirmWithdraw(true);
+                  }}
+                  accessibilityRole="button"
+                  style={styles.inlineLink}>
+                  <Text style={styles.cancelText}>Cancel transfer request</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                {lastTransfer?.status === 'REJECTED' ? (
+                  <Text style={styles.muted}>
+                    The hall did not approve your transfer to {lastTransfer.recipientName}.
+                    {lastTransfer.rejectionReason ? ` Reason: ${lastTransfer.rejectionReason}` : ''}
+                  </Text>
+                ) : null}
+                {transfer.eligible ? (
+                  <>
+                    <Text style={styles.muted}>{"Can't use this seat? Hand it to another SPACZ user with their SPACZ ID."}</Text>
+                    <Pressable
+                      onPress={() => router.push({ pathname: '/transfers/new', params: { bookingId: booking.id } })}
+                      accessibilityRole="button"
+                      style={styles.outline}>
+                      <Text style={styles.outlineText}>Transfer membership</Text>
+                    </Pressable>
+                  </>
+                ) : transfer.ineligibleReason ? (
+                  <Text style={styles.muted}>{transfer.ineligibleReason}</Text>
+                ) : null}
+              </>
+            )}
+          </View>
+        ) : null}
 
         {payAtHallOpen ? <PayAtHallPass pass={pass} amount={formatCurrency(payable)} /> : null}
 
@@ -266,6 +390,19 @@ export default function BookingDetailsScreen() {
           accessibilityLabel="Cancellation reason"
         />
       </ConfirmDialog>
+
+      <ConfirmDialog
+        visible={confirmWithdraw}
+        title="Cancel the transfer request?"
+        message={pendingTransfer ? `The seat stays yours and ${pendingTransfer.recipientName} won't receive it.` : undefined}
+        confirmLabel="Cancel request"
+        cancelLabel="Keep request"
+        destructive
+        loading={withdrawing}
+        error={withdrawError}
+        onConfirm={withdrawTransfer}
+        onCancel={() => setConfirmWithdraw(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -356,6 +493,24 @@ const styles = createStyles(() => ({
   },
   bold: {
     ...Typography.captionBold,
+  },
+  receivedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    padding: Spacing.sm,
+    borderRadius: 16,
+    backgroundColor: Colors.successLight,
+  },
+  transferHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  inlineLink: {
+    alignSelf: 'flex-start',
+    minHeight: 36,
+    justifyContent: 'center',
   },
   card: {
     borderWidth: 1,
