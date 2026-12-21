@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 
 import { ApiError, clearSession, loadSession, Session, setSession, setSessionExpiredHandler } from '@/services/api';
+import { initNotifications, shutdownNotifications } from '@/notifications/push';
 import * as profileService from '@/services/profile.service';
+import { useNotificationStore } from '@/store/notificationStore';
 import { OtpRequestResult } from '@/types/auth';
 import { User } from '@/types/user';
 
@@ -41,6 +43,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const user = await profileService.getProfile();
       set({ isHydrated: true, isAuthenticated: true, token: session.accessToken, user });
+      initNotifications();
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         await clearSession();
@@ -49,6 +52,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       }
       // Server unreachable: keep the session; screens surface their own errors.
       set({ isHydrated: true, isAuthenticated: true, token: session.accessToken });
+      initNotifications();
     }
   },
 
@@ -67,11 +71,13 @@ export const useAuthStore = create<AuthState>((set) => ({
       otpRequest: null,
       pendingOtpCode: null,
     });
+    initNotifications();
   },
 
   updateUser: (user) => set({ user }),
 
   logout: async () => {
+    await shutdownNotifications(); // needs the session: unregister this device first
     await clearSession();
     set({ user: null, token: null, isAuthenticated: false });
   },
@@ -79,5 +85,6 @@ export const useAuthStore = create<AuthState>((set) => ({
 
 // Refresh token rejected by auth-service → drop local auth state.
 setSessionExpiredHandler(() => {
+  useNotificationStore.getState().reset();
   useAuthStore.setState({ user: null, token: null, isAuthenticated: false });
 });

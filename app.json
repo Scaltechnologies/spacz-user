@@ -43,6 +43,13 @@
       ],
       "expo-secure-store",
       [
+        "expo-notifications",
+        {
+          "color": "#1F6BEF",
+          "defaultChannel": "spacz_booking"
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "SPACZ uses your location to show study centers near you."

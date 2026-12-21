@@ -13,6 +13,7 @@ import * as SplashScreen from 'expo-splash-screen';
 
 import { BrandSplash } from '@/components/common/Brand';
 import { Colors } from '@/constants/colors';
+import { InAppBanner } from '@/components/notifications/InAppBanner';
 import { useAuthStore } from '@/store/authStore';
 import { useThemeStore } from '@/store/themeStore';
 
@@ -80,10 +81,12 @@ export default function RootLayout() {
         <Stack.Screen name="study-centre" />
         <Stack.Screen name="bookings" />
         <Stack.Screen name="transfers" />
+        <Stack.Screen name="notifications" />
         <Stack.Screen name="profile" />
         <Stack.Screen name="offers" />
         <Stack.Screen name="coming-soon" />
       </Stack>
+      <InAppBanner />
       </View>
       </View>
     </ThemeProvider>

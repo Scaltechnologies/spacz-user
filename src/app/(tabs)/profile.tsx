@@ -27,7 +27,7 @@ const DELETE_WORD = 'DELETE';
 
 export default function ProfileScreen() {
   const { user, signOut, deleteAccount } = useAuth();
-  const unread = useNotificationStore((state) => state.unreadCount);
+  const unread = useNotificationStore((state) => state.unread);
   const themePreference = useThemeStore((state) => state.preference);
   const refreshUnread = useNotificationStore((state) => state.refreshUnread);
   const updateUser = useAuthStore((state) => state.updateUser);
@@ -189,7 +189,7 @@ export default function ProfileScreen() {
         </Group>
 
         <Group title="PREFERENCES">
-          <Row icon="notifications-outline" label="Notifications" badge={unread} onPress={() => router.push('/profile/notifications')} />
+          <Row icon="notifications-outline" label="Notifications" badge={unread} onPress={() => router.push('/notifications')} />
           <Row icon="moon-outline" label="Theme" value={THEME_LABELS[themePreference]} onPress={() => router.push('/profile/theme')} />
         </Group>
 

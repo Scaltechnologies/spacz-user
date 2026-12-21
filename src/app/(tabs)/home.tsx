@@ -98,7 +98,7 @@ function pickActiveBooking(bookings: Booking[]): ActivePass | null {
 export default function HomeScreen() {
   const user = useAuthStore((state) => state.user);
   const updateUser = useAuthStore((state) => state.updateUser);
-  const unread = useNotificationStore((state) => state.unreadCount);
+  const unread = useNotificationStore((state) => state.unread);
   const refreshUnread = useNotificationStore((state) => state.refreshUnread);
   const { getCurrentPosition, isLocating, locationError, placeName } = useLocation();
 
@@ -316,7 +316,7 @@ export default function HomeScreen() {
           <View style={styles.brandRow}>
             <BrandLogo size={28} />
             <Pressable
-              onPress={() => router.push('/profile/notifications')}
+              onPress={() => router.push('/notifications')}
               hitSlop={4}
               accessibilityRole="button"
               accessibilityLabel={unread ? `Notifications, ${unread} unread` : 'Notifications'}
