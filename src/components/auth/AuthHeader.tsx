@@ -1,5 +1,6 @@
 import { Text, View } from 'react-native';
 
+import { BrandLogo } from '@/components/common/Brand';
 import { Colors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
@@ -13,7 +14,9 @@ interface AuthHeaderProps {
 export function AuthHeader({ heading, subheading }: AuthHeaderProps) {
   return (
     <View style={styles.container}>
-      <Text style={styles.logo}>SPACZ</Text>
+      <View style={styles.logo}>
+        <BrandLogo size={24} />
+      </View>
       <Text style={styles.heading}>{heading}</Text>
       {subheading ? <Text style={styles.subheading}>{subheading}</Text> : null}
     </View>
@@ -26,9 +29,7 @@ const styles = createStyles(() => ({
     marginBottom: Spacing.lg,
   },
   logo: {
-    ...Typography.captionBold,
-    color: Colors.primary,
-    letterSpacing: 2,
+    marginBottom: Spacing.md,
   },
   heading: {
     ...Typography.h1,

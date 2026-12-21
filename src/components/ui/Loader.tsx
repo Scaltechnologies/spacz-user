@@ -1,5 +1,6 @@
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 
+import { BrandLoader } from '@/components/common/Brand';
 import { Colors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { createStyles } from '@/constants/theme';
@@ -11,7 +12,7 @@ interface LoaderProps {
 export function Loader({ fullScreen }: LoaderProps) {
   return (
     <View style={[styles.container, fullScreen && styles.fullScreen]}>
-      <ActivityIndicator color={Colors.primary} size="large" />
+      <BrandLoader size={fullScreen ? 56 : 36} />
     </View>
   );
 }

@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 
-import { Loader } from '@/components/ui/Loader';
+import { BrandSplash } from '@/components/common/Brand';
 import { Colors } from '@/constants/colors';
 import { useAuthStore } from '@/store/authStore';
 import { useThemeStore } from '@/store/themeStore';
@@ -50,7 +50,7 @@ export default function RootLayout() {
   }, [isReady, splashHidden]);
 
   if (!isReady) {
-    return <Loader fullScreen />;
+    return <BrandSplash />;
   }
 
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;

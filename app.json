@@ -7,12 +7,10 @@
     "icon": "./assets/brand/icon.png",
     "scheme": "spaczuser",
     "userInterfaceStyle": "automatic",
-    "ios": {
-      "icon": "./assets/expo.icon"
-    },
+    "ios": {},
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#1976ED",
+        "backgroundColor": "#1C2740",
         "foregroundImage": "./assets/brand/adaptive-foreground.png",
         "monochromeImage": "./assets/brand/adaptive-monochrome.png"
       },
@@ -27,16 +25,20 @@
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/brand/favicon.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#1976ED",
+          "backgroundColor": "#1C2740",
           "image": "./assets/brand/splash-icon.png",
-          "imageWidth": 140
+          "imageWidth": 180,
+          "dark": {
+            "backgroundColor": "#1C2740",
+            "image": "./assets/brand/splash-icon.png"
+          }
         }
       ],
       "expo-secure-store",

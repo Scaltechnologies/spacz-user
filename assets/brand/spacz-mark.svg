@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 92 92" width="92" height="92">
+  <!-- SPACZ grid mark, master geometry (tiles 44, gap 4, outline 7, radius 11). Cream #F3EFE7 is for dark
+       backgrounds (navy #1C2740); on light backgrounds draw the outlines in navy. -->
+  <g fill="none" stroke="#F3EFE7" stroke-width="7">
+    <rect x="3.5" y="3.5" width="37" height="37" rx="7.5"/>
+    <rect x="51.5" y="3.5" width="37" height="37" rx="7.5"/>
+    <rect x="3.5" y="51.5" width="37" height="37" rx="7.5"/>
+  </g>
+  <rect x="48" y="48" width="44" height="44" rx="11" fill="#1F6BEF"/>
+</svg>

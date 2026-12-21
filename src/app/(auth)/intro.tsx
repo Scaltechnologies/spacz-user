@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '@/components/common/Brand';
 import { Button } from '@/components/ui/Button';
 import { Colors } from '@/constants/colors';
 import { Radius, Spacing } from '@/constants/spacing';
@@ -13,7 +14,9 @@ export default function IntroScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
-        <Text style={styles.logo}>SPACZ</Text>
+        <View style={styles.logo}>
+          <BrandLogo size={30} />
+        </View>
 
         <View style={styles.illustration}>
           <Ionicons name="desktop-outline" size={72} color={Colors.primary} />
@@ -57,9 +60,6 @@ const styles = createStyles(() => ({
     gap: Spacing.xl,
   },
   logo: {
-    ...Typography.h2,
-    color: Colors.primary,
-    letterSpacing: 2,
     position: 'absolute',
     top: Spacing.lg,
     left: 0,

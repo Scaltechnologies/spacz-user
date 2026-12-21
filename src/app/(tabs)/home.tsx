@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BrandMark } from '@/components/common/BrandMark';
+import { BrandLogo } from '@/components/common/Brand';
 import { ActiveBookingCard, NoBookingCard } from '@/components/home/ActiveBookingCard';
 import { BannerCarousel } from '@/components/home/BannerCarousel';
 import { CategoryRow } from '@/components/home/CategoryRow';
@@ -314,10 +314,7 @@ export default function HomeScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.brandRow}>
-            <View style={styles.brand}>
-              <BrandMark />
-              <Text style={styles.brandText}>SPACZ</Text>
-            </View>
+            <BrandLogo size={28} />
             <Pressable
               onPress={() => router.push('/profile/notifications')}
               hitSlop={4}
@@ -695,17 +692,6 @@ const styles = createStyles(() => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  brand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  brandText: {
-    ...Typography.bodyBold,
-    fontWeight: '700',
-    letterSpacing: 2,
-    color: Colors.primaryDark,
   },
   bell: {
     width: 44,
