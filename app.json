@@ -63,7 +63,8 @@
       ],
       "expo-status-bar",
       "expo-web-browser",
-      "./plugins/with-allow-screen-capture.js"
+      "./plugins/with-allow-screen-capture.js",
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true,
