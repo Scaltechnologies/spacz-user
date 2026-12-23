@@ -30,7 +30,7 @@ const FAQS: LegalSection[] = [
   },
   {
     heading: 'I forgot my PIN.',
-    body: 'Email us from the address or phone number on your account and we will help you get back in.',
+    body: 'On the login screen, tap "Forgot Password?", verify your registered mobile number with the OTP we send you, and choose a new PIN. If your account has no mobile number, email us from the address on your account.',
   },
   {
     heading: 'How do I delete my account?',

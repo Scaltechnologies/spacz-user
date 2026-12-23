@@ -4,6 +4,13 @@ export function validateMobileNumber(value: string): string | null {
   return null;
 }
 
+/** Indian mobile number without the country code: 10 digits starting with 6-9. */
+export function validateIndianMobile(value: string): string | null {
+  const error = validateMobileNumber(value);
+  if (error) return error;
+  return /^[6-9]/.test(value.trim()) ? null : 'Enter a valid 10-digit mobile number';
+}
+
 export function validateOtp(value: string, length = 6): string | null {
   if (!value.trim()) return 'OTP is required';
   if (!new RegExp(`^\\d{${length}}$`).test(value.trim())) return `Enter the ${length}-digit OTP`;

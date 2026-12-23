@@ -10,9 +10,14 @@ interface OtpInputProps {
   value: string;
   onChange: (value: string) => void;
   length?: number;
+  /** Focus the first box when the screen opens. */
+  autoFocus?: boolean;
+  /** Let the phone suggest the code from the SMS. */
+  smsAutofill?: boolean;
+  hasError?: boolean;
 }
 
-export function OtpInput({ value, onChange, length = 6 }: OtpInputProps) {
+export function OtpInput({ value, onChange, length = 6, autoFocus, smsAutofill, hasError }: OtpInputProps) {
   const inputRefs = useRef<(TextInputInstance | null)[]>([]);
   const digits = Array.from({ length }, (_, index) => value[index] ?? '');
 
@@ -61,7 +66,11 @@ export function OtpInput({ value, onChange, length = 6 }: OtpInputProps) {
           onKeyPress={({ nativeEvent }) => handleKeyPress(nativeEvent.key, index)}
           keyboardType="number-pad"
           maxLength={length}
-          style={[styles.box, digit ? styles.boxFilled : null]}
+          autoFocus={autoFocus && index === 0}
+          autoComplete={smsAutofill && index === 0 ? 'one-time-code' : undefined}
+          textContentType={smsAutofill && index === 0 ? 'oneTimeCode' : undefined}
+          accessibilityLabel={`Digit ${index + 1} of ${length}`}
+          style={[styles.box, digit ? styles.boxFilled : null, hasError ? styles.boxError : null]}
         />
       ))}
     </View>
@@ -75,6 +84,9 @@ const styles = createStyles(() => ({
   },
   box: {
     width: 44,
+    // Small phones: shrink the boxes instead of running off the screen.
+    flexShrink: 1,
+    minWidth: 0,
     height: 52,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -86,5 +98,8 @@ const styles = createStyles(() => ({
   },
   boxFilled: {
     borderColor: Colors.primary,
+  },
+  boxError: {
+    borderColor: Colors.error,
   },
 }));

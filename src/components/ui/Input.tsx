@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
-import { Pressable, Text, TextInput, TextInputProps, View } from 'react-native';
+import { Ref, useState } from 'react';
+import { Pressable, Text, TextInput, type TextInputInstance, TextInputProps, View } from 'react-native';
 
 import { Colors } from '@/constants/colors';
 import { Radius, Spacing } from '@/constants/spacing';
@@ -10,6 +10,7 @@ import { createStyles } from '@/constants/theme';
 interface InputProps extends TextInputProps {
   label?: string;
   error?: string | null;
+  ref?: Ref<TextInputInstance>;
 }
 
 /** Secure fields (password / PIN) get an eye button that shows or hides what was typed. */

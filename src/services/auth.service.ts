@@ -1,6 +1,6 @@
 import { Config } from '@/constants/config';
 import { ApiError, request } from '@/services/api';
-import { AuthResponse, OtpRequestResult } from '@/types/auth';
+import { AuthResponse, FirebaseClientConfig, OtpRequestResult } from '@/types/auth';
 
 /** auth-service phone OTP flow (via gateway). See spacz-platform docs/FRONTEND_INTEGRATION.md §2. */
 export async function requestOtp(phone: string): Promise<OtpRequestResult> {
@@ -129,6 +129,36 @@ export async function registerWithPin(input: {
     },
     auth: false,
   });
+}
+
+/** GET /api/auth/firebase/config: whether phone verification is available, and what Firebase needs to start. */
+export async function getFirebaseConfig(): Promise<FirebaseClientConfig> {
+  return request<FirebaseClientConfig>('/api/auth/firebase/config', { auth: false });
+}
+
+/** The phone was verified more than 10 minutes ago (or the proof was refused): it must be verified again. */
+export class VerificationExpiredError extends Error {
+  constructor() {
+    super('Your verification has expired. Please verify your mobile number again.');
+    this.name = 'VerificationExpiredError';
+  }
+}
+
+/**
+ * POST /api/auth/pin/forgot: sets a new PIN for the student account that owns the phone number proved by the
+ * Firebase ID token. The server clears a lockout, signs out every other session and answers with a new session.
+ */
+export async function resetForgottenPin(idToken: string, newPin: string): Promise<AuthResponse> {
+  try {
+    return await request<AuthResponse>('/api/auth/pin/forgot', {
+      method: 'POST',
+      body: { idToken, newPin, accountType: 'USER' },
+      auth: false,
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) throw new VerificationExpiredError();
+    throw err;
+  }
 }
 
 export async function logout(refreshToken: string): Promise<void> {

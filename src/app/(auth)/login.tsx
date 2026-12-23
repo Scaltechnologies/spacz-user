@@ -64,6 +64,12 @@ export default function LoginScreen() {
             onSubmitEditing={handleLogin}
             error={errors.pin}
           />
+          <Text
+            style={[styles.link, styles.forgot]}
+            onPress={() => router.push('/(auth)/forgot-password')}
+            accessibilityRole="link">
+            Forgot Password?
+          </Text>
           {errors.submit ? (
             <Text style={styles.submitError} accessibilityRole="alert">
               {errors.submit}
@@ -118,6 +124,9 @@ const styles = createStyles(() => ({
   link: {
     ...Typography.captionBold,
     color: Colors.primary,
+  },
+  forgot: {
+    alignSelf: 'flex-end',
   },
   button: {
     marginBottom: Spacing.lg,

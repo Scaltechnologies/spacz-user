@@ -31,6 +31,14 @@ export interface AuthResponse {
   user: Account;
 }
 
+/** GET /api/auth/firebase/config: public Firebase client values, set by an admin in the admin panel. */
+export interface FirebaseClientConfig {
+  phoneAuthEnabled: boolean;
+  projectId?: string;
+  apiKey?: string;
+  authDomain?: string;
+}
+
 export interface RegisterPayload {
   fullName: string;
   /** ISO date (YYYY-MM-DD) or empty. */
