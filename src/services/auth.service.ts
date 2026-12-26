@@ -1,13 +1,46 @@
 import { Config } from '@/constants/config';
 import { ApiError, request } from '@/services/api';
+import * as firebasePhone from '@/services/firebasePhone';
 import { AuthResponse, OtpRequestResult } from '@/types/auth';
 
-/** auth-service phone OTP flow (via gateway). See spacz-platform docs/FRONTEND_INTEGRATION.md §2. */
+/**
+ * Phone OTP. On the phone, Firebase Phone Auth sends the SMS and checks the code, and the backend logs in
+ * with the resulting Firebase ID token (POST /api/auth/otp/firebase; spacz-platform docs/FIREBASE.md §3).
+ * The web build falls back to auth-service's own /otp/request + /otp/verify.
+ */
 export async function requestOtp(phone: string): Promise<OtpRequestResult> {
   if (phone === Config.testLogin?.phone) {
     return { phone, expiresInSeconds: 300, resendAfterSeconds: Config.otpResendSeconds, devCode: Config.testLogin.otp };
   }
+  if (firebasePhone.phoneAuthAvailable) {
+    await firebasePhone.sendPhoneCode(phone);
+    return { phone, expiresInSeconds: 300, resendAfterSeconds: Config.otpResendSeconds };
+  }
   return request<OtpRequestResult>('/api/auth/otp/request', { method: 'POST', body: { phone }, auth: false });
+}
+
+/** POST /api/auth/otp/firebase. Without `registration`, 422 REGISTRATION_REQUIRED means a new number. */
+async function loginWithFirebase(
+  idToken: string,
+  registration?: { firstName: string; lastName: string | null }
+): Promise<AuthResponse> {
+  try {
+    return await request<AuthResponse>('/api/auth/otp/firebase', {
+      method: 'POST',
+      body: registration
+        ? { idToken, role: 'USER', firstName: registration.firstName, lastName: registration.lastName || undefined }
+        : { idToken },
+      auth: false,
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      throw new Error('Verification expired. Please request a new OTP.');
+    }
+    if (err instanceof ApiError && err.code === 'FIREBASE_NOT_CONFIGURED') {
+      throw new Error('OTP login is temporarily unavailable. Please log in with your PIN or try again later.');
+    }
+    throw err;
+  }
 }
 
 /**
@@ -18,6 +51,18 @@ export async function verifyOtp(phone: string, code: string): Promise<AuthRespon
   if (phone === Config.testLogin?.phone) {
     if (code !== Config.testLogin.otp) throw new Error('Invalid OTP. Please try again.');
     return loginToTestAccount(Config.testLogin.email, Config.testLogin.password);
+  }
+  if (firebasePhone.phoneAuthAvailable) {
+    const idToken = await firebasePhone.confirmPhoneCode(phone, code);
+    try {
+      const auth = await loginWithFirebase(idToken);
+      await firebasePhone.finishPhoneVerification();
+      return auth;
+    } catch (err) {
+      // New number: the phone stays verified, so registration needs no second SMS.
+      if (err instanceof ApiError && err.code === 'REGISTRATION_REQUIRED') return null;
+      throw err;
+    }
   }
   try {
     return await request<AuthResponse>('/api/auth/otp/verify', { method: 'POST', body: { phone, code }, auth: false });
@@ -60,6 +105,13 @@ export async function registerWithOtp(
   firstName: string,
   lastName: string | null
 ): Promise<AuthResponse> {
+  if (firebasePhone.phoneAuthAvailable) {
+    const idToken = await firebasePhone.verifiedIdToken(phone);
+    if (!idToken) throw new Error('Please verify your mobile number again');
+    const auth = await loginWithFirebase(idToken, { firstName, lastName });
+    await firebasePhone.finishPhoneVerification();
+    return auth;
+  }
   try {
     return await request<AuthResponse>('/api/auth/otp/verify', {
       method: 'POST',

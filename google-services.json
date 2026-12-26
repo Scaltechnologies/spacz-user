@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "426668583805",
+    "project_id": "spacz-dceb8",
+    "storage_bucket": "spacz-dceb8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:426668583805:android:f2d0ec96ca502b18c5ba14",
+        "android_client_info": {
+          "package_name": "com.spacz.partner"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBty562f3XTBSfE67jMMaeF6FFKFQwQm_Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:426668583805:android:03ff3d9e626c12b9c5ba14",
+        "android_client_info": {
+          "package_name": "com.spacz.user"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBty562f3XTBSfE67jMMaeF6FFKFQwQm_Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

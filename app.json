@@ -16,6 +16,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.spacz.user",
+      "googleServicesFile": "./google-services.json",
       "versionCode": 2,
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
@@ -42,6 +43,16 @@
         }
       ],
       "expo-secure-store",
+      "@react-native-firebase/app",
+      "@react-native-firebase/auth",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "useFrameworks": "static"
+          }
+        }
+      ],
       [
         "expo-notifications",
         {
