@@ -8,6 +8,7 @@ import { FlowHeader, PrimaryCta } from '@/components/booking/FlowParts';
 import { PaymentStatusBadge } from '@/components/booking/PaymentStatusBadge';
 import { PaymentTimeline } from '@/components/booking/PaymentTimeline';
 import { PriceBreakupCard } from '@/components/booking/PriceBreakupCard';
+import { RefundSection } from '@/components/booking/RefundSection';
 import { PayAtHallPass } from '@/components/payment/PayAtHallPass';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
@@ -21,9 +22,11 @@ import { formatCountdown, useCountdown } from '@/hooks/useCountdown';
 import { errorMessage } from '@/services/api';
 import * as bookingService from '@/services/booking.service';
 import * as paymentService from '@/services/payment.service';
+import * as refundService from '@/services/refund.service';
 import * as transferService from '@/services/transfer.service';
 import { Booking } from '@/types/booking';
 import { BookingTimeline, Payment } from '@/types/payment';
+import { RefundEligibility } from '@/types/refund';
 import { BookingTransferInfo } from '@/types/transfer';
 import { formatDateTime, formatDayAndDate, todayIso } from '@/utils/date';
 import { formatCurrency } from '@/utils/formatting';
@@ -41,13 +44,14 @@ export default function BookingDetailsScreen() {
   const [reason, setReason] = useState('');
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [refund, setRefund] = useState<RefundEligibility | null>(null);
   const [transfer, setTransfer] = useState<BookingTransferInfo | null>(null);
   // Set when this booking was transferred to someone else: the student only sees their request.
   const [transferredAway, setTransferredAway] = useState<BookingTransferInfo | null>(null);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
-  const holdLeft = useCountdown(booking?.status === 'PENDING' ? booking.holdExpiresAt : null);
+  const holdLeft = useCountdown(booking ? bookingService.holdDeadline(booking) : null);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -59,6 +63,12 @@ export default function BookingDetailsScreen() {
         paymentService.getBookingTimeline(id).catch(() => null),
         transferService.getBookingTransferInfo(id).catch(() => null),
       ]);
+      // Cancelled: may it be refunded? Confirmed: may it be cancelled, and what happens to the money?
+      setRefund(
+        nextBooking.status === 'CANCELLED' || nextBooking.status === 'CONFIRMED'
+          ? await refundService.getRefundEligibility(id).catch(() => null)
+          : null
+      );
       setBooking(nextBooking);
       setPayment(nextPayment);
       setTimeline(nextTimeline);
@@ -71,6 +81,8 @@ export default function BookingDetailsScreen() {
       // A booking the student transferred to someone else is no longer theirs to open; say what happened.
       const info = await transferService.getBookingTransferInfo(id).catch(() => null);
       if (info && !info.owner) {
+        // Whoever paid is the one who can ask for the money back, also after handing the seat on.
+        setRefund(await refundService.getRefundEligibility(id).catch(() => null));
         setTransferredAway(info);
         setBooking(null);
       } else {
@@ -153,6 +165,7 @@ export default function BookingDetailsScreen() {
               </Text>
             ) : null}
           </View>
+          {refund?.eligible || refund?.refund ? <RefundSection bookingId={id} eligibility={refund} onRequested={load} /> : null}
           <PrimaryCta label="View my transfer requests" onPress={() => router.replace('/transfers')} />
         </View>
       </SafeAreaView>
@@ -183,7 +196,10 @@ export default function BookingDetailsScreen() {
   const pendingTransfer = transfer?.latestRequest?.status === 'PENDING' ? transfer.latestRequest : null;
   const lastTransfer = transfer?.latestRequest ?? null;
   // The API refuses to cancel a booking while a transfer request waits for the hall.
-  const canCancel = bookingService.canCancel(booking, today) && !pendingTransfer;
+  const cancellable = bookingService.canCancel(booking, today) && !pendingTransfer;
+  // SPACZ's cancellation rules, for paid bookings; the server applies them whatever the app shows.
+  const cancellation = booking.status === 'CONFIRMED' ? refund?.cancellation : null;
+  const canCancel = cancellable && cancellation?.allowed !== false;
   const showTransfer =
     !!transfer && (booking.status === 'CONFIRMED' || !!transfer.receivedFrom || !!lastTransfer) && booking.validTo >= today;
   const awaitingPayment = bookingService.isAwaitingPayment(booking);
@@ -196,7 +212,7 @@ export default function BookingDetailsScreen() {
   const payable = bookingService.payableAmount(booking);
   const groupSeatCount = booking.seatNumbers.length;
   const cancelMessage = paid
-    ? `Seat ${ownSeat} will be released.${otherSeats.length ? ' Your other seats in this booking stay booked.' : ''} ${Config.features.refunds ? `Cancelling does not refund your payment automatically — contact ${Config.supportEmail} about a refund under the study center's policy.` : `No refund will be made: refunds are temporarily unavailable (coming soon). Contact ${Config.supportEmail} for help.`}`
+    ? `Seat ${ownSeat} will be released.${otherSeats.length ? ' Your other seats in this booking stay booked.' : ''} ${cancellation?.refundOutlook ?? (payment?.paymentMethod === 'PAY_AT_HALL' ? 'You paid at the study hall, so please contact the hall about a refund.' : 'Cancelling does not refund your payment by itself.')}`
     : `${groupSeatCount > 1 ? `Seats ${booking.seatNumbers.join(', ')} (booked together) will all` : `Seat ${ownSeat} will`} be released for others${payment && paymentService.isOpenPayment(payment) ? ' and the unfinished payment will be closed' : ''}. No money has been taken.`;
 
   return (
@@ -323,11 +339,16 @@ export default function BookingDetailsScreen() {
               baseAmount: booking.baseAmount,
               discountAmount: booking.discountAmount,
               offerTitle: booking.offerTitle,
+              replacedOfferTitle: booking.replacedOfferTitle,
+              couponCode: booking.couponCode,
+              couponDiscount: booking.couponDiscount,
               platformCharges: booking.platformCharges,
               taxes: booking.taxes,
               totalPrice: booking.amount,
             }}
           />
+
+        {refund && booking.status === 'CANCELLED' ? <RefundSection bookingId={booking.id} eligibility={refund} onRequested={load} /> : null}
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Payment timeline</Text>
@@ -364,6 +385,8 @@ export default function BookingDetailsScreen() {
             style={styles.cancelLink}>
             <Text style={styles.cancelText}>Cancel booking</Text>
           </Pressable>
+        ) : cancellable && cancellation?.message ? (
+          <Text style={styles.muted}>{cancellation.message}</Text>
         ) : null}
 
         <Text style={styles.support}>For support contact {Config.supportEmail}</Text>

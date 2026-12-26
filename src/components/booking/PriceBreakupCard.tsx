@@ -19,6 +19,8 @@ export function PriceBreakupCard({ seatNumbers, quote }: PriceBreakupCardProps) 
       : `${quote.units} Day${quote.units === 1 ? '' : 's'}`;
 
   const many = seatNumbers.length > 1;
+  // The server's discount covers the offer and the coupon; they are shown on separate lines.
+  const offerDiscount = Math.max(0, quote.discountAmount - quote.couponDiscount);
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Price break-up</Text>
@@ -33,10 +35,13 @@ export function PriceBreakupCard({ seatNumbers, quote }: PriceBreakupCardProps) 
       />
       <Row
         label={quote.offerTitle ? `Discount (${quote.offerTitle})` : 'Discount'}
-        value={`-${formatCurrency(quote.discountAmount)}`}
-        muted={quote.discountAmount === 0}
-        good={quote.discountAmount > 0}
+        value={`-${formatCurrency(offerDiscount)}`}
+        muted={offerDiscount === 0}
+        good={offerDiscount > 0}
       />
+      {quote.couponCode ? (
+        <Row label={`Coupon (${quote.couponCode})`} value={`-${formatCurrency(quote.couponDiscount)}`} good />
+      ) : null}
       <Row label="Platform charges" value={formatCurrency(quote.platformCharges)} />
       <Row label="Taxes" value={formatCurrency(quote.taxes)} />
       <View style={styles.dashed} />

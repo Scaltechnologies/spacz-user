@@ -14,7 +14,7 @@ const FAQS: LegalSection[] = [
   },
   {
     heading: 'How do I cancel a booking?',
-    body: 'Open the booking in My Bookings and tap "Cancel booking". In-app refunds are not available yet. Email us for help with a payment.',
+    body: 'Open the booking in My Bookings and tap "Cancel booking". Cancelling does not refund a payment by itself: the app tells you before you cancel whether you can request one. If you paid online, open the cancelled booking to ask for a refund and follow it there. If you paid at the study hall, please contact the hall about a refund.',
   },
   {
     heading: 'What is my SPACZ ID?',

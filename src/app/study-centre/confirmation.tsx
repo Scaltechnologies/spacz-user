@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,10 +19,8 @@ import * as paymentService from '@/services/payment.service';
 import { useBookingStore } from '@/store/bookingStore';
 import { formatDateTime, formatDayAndDate } from '@/utils/date';
 import { formatCurrency } from '@/utils/formatting';
-import { paymentMethodLabel, paymentStatusLabel } from '@/utils/paymentState';
+import { checkoutOutcome, paymentMethodLabel, paymentStatusLabel } from '@/utils/paymentState';
 import { createStyles } from '@/constants/theme';
-
-type Outcome = 'confirmed' | 'payAtHall' | 'processing' | 'notPaid' | 'closed';
 
 /** The result of checkout, as the server sees it. "Booking confirmed" appears only for a CONFIRMED booking. */
 export default function PaymentOutcomeScreen() {
@@ -53,16 +51,18 @@ export default function PaymentOutcomeScreen() {
   if (loading && !booking) return <Loader fullScreen />;
   if (!booking) return <ErrorMessage message={error ?? 'Booking not found.'} onRetry={refresh} />;
 
-  const outcome: Outcome =
-    booking.status === 'CONFIRMED' || booking.status === 'COMPLETED'
-      ? 'confirmed'
-      : booking.status !== 'PENDING'
-        ? 'closed'
-        : payment?.paymentMethod === 'PAY_AT_HALL' && paymentService.isOpenPayment(payment)
-          ? 'payAtHall'
-          : payment && ['CREATED', 'PENDING', 'PROCESSING'].includes(payment.status)
-            ? 'processing'
-            : 'notPaid';
+  const outcome = checkoutOutcome(booking, payment);
+  if (outcome === 'notPaid') {
+    return (
+      <Redirect
+        href={{
+          pathname: '/study-centre/payment-not-completed',
+          params: { bookingId: booking.id, ...(payment ? { paymentId: String(payment.paymentId) } : null) },
+        }}
+      />
+    );
+  }
+  const refunding = !!payment && (payment.status === 'REFUND_PENDING' || payment.status === 'REFUNDED');
 
   const view = {
     confirmed: {
@@ -83,26 +83,17 @@ export default function PaymentOutcomeScreen() {
       title: 'Confirming your payment…',
       text: 'We are checking with the bank. This usually takes a few seconds — please don’t pay again.',
     },
-    notPaid: {
-      icon: 'close' as const,
-      color: Colors.error,
-      title: 'Payment not completed',
-      text: payment?.failureReason
-        ? `The payment did not go through: ${payment.failureReason}.`
-        : 'The payment did not go through. If money was deducted, it will be refunded automatically.',
-    },
     closed: {
       icon: 'alert' as const,
       color: Colors.textMuted,
-      title: booking.status === 'EXPIRED' ? 'Seat hold expired' : 'Booking cancelled',
-      text:
-        payment && (payment.status === 'REFUND_PENDING' || payment.status === 'REFUNDED')
-          ? 'Your payment arrived after the seat was released, so it is being refunded in full.'
+      title: refunding ? 'Payment is being returned' : booking.status === 'EXPIRED' ? 'Seat hold expired' : 'Booking cancelled',
+      text: refunding
+        ? 'Your payment arrived but the seat could no longer be booked. The full amount is being returned; follow it under Payments & refunds.'
+        : payment?.paymentMethod === 'PAY_AT_HALL'
+          ? 'It was not paid at the hall in time, so the seat was released for others.'
           : 'This booking was not completed and the seat was released. No money was taken.',
     },
   }[outcome];
-
-  const canRetry = outcome === 'notPaid' && bookingService.isAwaitingPayment(booking);
 
   const seatText = `${booking.seatNumbers.length === 1 ? 'Seat' : 'Seats'} ${booking.seatNumbers.join(', ')}`;
 
@@ -125,7 +116,7 @@ export default function PaymentOutcomeScreen() {
 
         {outcome === 'payAtHall' ? (
           <View style={styles.full}>
-            <PayAtHallPass pass={pass} amount={formatCurrency(booking.amount)} />
+            <PayAtHallPass pass={pass} amount={formatCurrency(bookingService.payableAmount(booking))} />
             {passDeadline != null ? (
               <Text style={styles.deadline}>
                 {passDeadline > 0
@@ -164,7 +155,13 @@ export default function PaymentOutcomeScreen() {
           <View style={styles.ticketBody}>
             <Row label="Dates" value={`${formatDayAndDate(booking.validFrom)} → ${formatDayAndDate(booking.validTo)}`} />
             <Row label="Plan" value={bookingService.formatBookingDuration(booking)} />
-            <Row label="Amount" value={formatCurrency(booking.amount)} bold />
+            <Row label="Amount" value={formatCurrency(bookingService.payableAmount(booking))} bold />
+            {(booking.group?.couponCode ?? booking.couponCode) ? (
+              <Row
+                label={`Coupon ${booking.group?.couponCode ?? booking.couponCode}`}
+                value={`You saved ${formatCurrency(booking.group?.couponDiscount ?? booking.couponDiscount)}`}
+              />
+            ) : null}
             <Row label="Booking ID" value={booking.reference} />
             {payment ? (
               <>
@@ -185,26 +182,10 @@ export default function PaymentOutcomeScreen() {
       </ScrollView>
 
       <View style={styles.actions}>
-        {canRetry ? (
-          <PrimaryCta
-            label="Try payment again"
-            icon="refresh"
-            onPress={() => router.replace({ pathname: '/study-centre/checkout', params: { bookingId: booking.id } })}
-          />
-        ) : null}
-        {canRetry ? (
-          <Pressable
-            onPress={() => router.replace({ pathname: '/bookings/[id]', params: { id: booking.id } })}
-            accessibilityRole="button"
-            style={styles.outline}>
-            <Text style={styles.outlineText}>View booking</Text>
-          </Pressable>
-        ) : (
-          <PrimaryCta
-            label="View booking"
-            onPress={() => router.replace({ pathname: '/bookings/[id]', params: { id: booking.id } })}
-          />
-        )}
+        <PrimaryCta
+          label="View booking"
+          onPress={() => router.replace({ pathname: '/bookings/[id]', params: { id: booking.id } })}
+        />
         <Pressable onPress={home} accessibilityRole="button" style={styles.ghost}>
           <Text style={styles.ghostText}>Back to home</Text>
         </Pressable>
@@ -389,18 +370,6 @@ const styles = createStyles(() => ({
     paddingTop: 8,
     paddingBottom: 20,
     gap: 8,
-  },
-  outline: {
-    height: 52,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: Colors.brandDeep,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  outlineText: {
-    ...Typography.button,
-    color: Colors.primaryDark,
   },
   ghost: {
     minHeight: 44,

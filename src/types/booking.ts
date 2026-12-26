@@ -2,7 +2,7 @@
  * How a seat shows on the map for the chosen dates (studyhall-service GET /layout):
  * - AVAILABLE:   bookable
  * - SELECTED:    the student's current pick
- * - OCCUPIED:    another booking holds it for these dates — confirmed, or on a live 15-minute hold
+ * - OCCUPIED:    another booking holds it for these dates — confirmed, or held while its student pays
  *                (the API does not say which, deliberately: it never exposes other students' bookings)
  * - BLOCKED:     the hall has reserved it (walk-in / offline student)
  * - UNAVAILABLE: under maintenance or out of service
@@ -90,6 +90,12 @@ export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED' 
 
 export type BookingPlan = 'DAILY' | 'MONTHLY';
 
+/**
+ * Why the seat of a PENDING booking is held. CHECKOUT (choosing how to pay) and PAY_AT_HALL end at
+ * `holdExpiresAt`; an ONLINE_PAYMENT hold ends only with the payment's outcome, so it has no countdown.
+ */
+export type HoldType = 'CHECKOUT' | 'ONLINE_PAYMENT' | 'PAY_AT_HALL';
+
 export interface Booking {
   id: string;
   reference: string;
@@ -105,8 +111,13 @@ export interface Booking {
   units: number;
   unitPrice: number;
   baseAmount: number;
+  /** Every discount: the automatic offer plus `couponDiscount`. */
   discountAmount: number;
   offerTitle: string | null;
+  /** The automatic offer given up for the coupon, when the two can't be combined. */
+  replacedOfferTitle: string | null;
+  couponCode: string | null;
+  couponDiscount: number;
   platformCharges: number;
   taxes: number;
   /** Server-computed total: baseAmount - discountAmount + platformCharges + taxes */
@@ -114,6 +125,9 @@ export interface Booking {
   status: BookingStatus;
   /** While PENDING: when the seat is released unless payment completes. */
   holdExpiresAt: string | null;
+  holdType: HoldType | null;
+  /** Hold time over, but the server keeps the seat until Razorpay confirms that no payment is on its way. */
+  releaseCheckPending: boolean;
   confirmedAt: string | null;
   cancelledAt: string | null;
   cancellationReason: string | null;
@@ -132,6 +146,8 @@ export interface BookingGroup {
   seats: { bookingId: string; reference: string; seatId: string; seatNumber: string; status: BookingStatus; totalPrice: number }[];
   baseAmount: number;
   discountAmount: number;
+  couponCode: string | null;
+  couponDiscount: number;
   platformCharges: number;
   taxes: number;
   totalPrice: number;
@@ -151,6 +167,8 @@ export interface CreateBookingRequest {
   endDate?: string;
   months?: number;
   programId?: number;
+  /** Checked and priced by the server; the app never computes a discount. */
+  couponCode?: string;
 }
 
 /** POST /api/bookings/quote — the server's price for a prospective booking (nothing is held). */
@@ -165,8 +183,13 @@ export interface BookingQuote {
   units: number;
   unitPrice: number;
   baseAmount: number;
+  /** Every discount: the automatic offer plus `couponDiscount`. */
   discountAmount: number;
   offerTitle: string | null;
+  /** The automatic offer given up for the coupon, when the two can't be combined. */
+  replacedOfferTitle: string | null;
+  couponCode: string | null;
+  couponDiscount: number;
   platformCharges: number;
   taxes: number;
   totalPrice: number;

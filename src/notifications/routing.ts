@@ -38,6 +38,10 @@ export function hrefFor(n: TapTarget): Href | null {
       const bookingId = num(data.bookingId) ?? num(n.entityId);
       return bookingId ? `/bookings/${bookingId}` : '/bookings';
     }
+    case 'refunds': {
+      const refundId = num(data.refundId) ?? num(n.entityId);
+      return refundId ? { pathname: '/refunds/[id]', params: { id: String(refundId) } } : '/profile/payments?tab=Refunds';
+    }
     case 'enrollments':
       return '/bookings';
     case 'explore': {

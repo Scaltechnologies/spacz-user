@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BookingSteps, FlowHeader, PrimaryCta, StickyFooter } from '@/components/booking/FlowParts';
+import { CouponSection } from '@/components/booking/CouponSection';
 import { PriceBreakupCard } from '@/components/booking/PriceBreakupCard';
 import { RazorpayCheckout } from '@/components/payment/RazorpayCheckout';
 import { Button } from '@/components/ui/Button';
@@ -12,6 +13,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Colors } from '@/constants/colors';
+import { Config } from '@/constants/config';
 import { Radius } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { formatCountdown, useCountdown } from '@/hooks/useCountdown';
@@ -25,8 +27,6 @@ import { formatDayAndDate } from '@/utils/date';
 import { formatCurrency } from '@/utils/formatting';
 import { createStyles } from '@/constants/theme';
 
-const HOLD_SECONDS = 10 * 60;
-
 export default function CheckoutScreen() {
   const { bookingId } = useLocalSearchParams<{ bookingId?: string }>();
   const user = useAuthStore((state) => state.user);
@@ -34,17 +34,20 @@ export default function CheckoutScreen() {
   const [confirmCancel, setConfirmCancel] = useState(false);
 
   function goToOutcome(outcome: CheckoutOutcome) {
-    router.replace({
-      pathname: '/study-centre/confirmation',
-      params: { bookingId: outcome.bookingId, ...(outcome.paymentId ? { paymentId: String(outcome.paymentId) } : null) },
-    });
+    const params = { bookingId: outcome.bookingId, ...(outcome.paymentId ? { paymentId: String(outcome.paymentId) } : null) };
+    if (outcome.notCompleted) {
+      router.replace({ pathname: '/study-centre/payment-not-completed', params: { ...params, reason: outcome.notCompleted } });
+      return;
+    }
+    router.replace({ pathname: '/study-centre/confirmation', params });
   }
 
   const checkout = useCheckout(bookingId ?? null, goToOutcome);
   const { phase, booking, payment, quote, mode, method } = checkout;
 
-  // Seats are held for exactly 10 minutes from the start of checkout; paying never extends the hold.
-  const deadline = booking?.status === 'PENDING' ? booking.holdExpiresAt : null;
+  // The server's deadline. An online payment in progress has none: its seat waits for the bank's answer.
+  const deadline = booking ? bookingService.holdDeadline(booking) : null;
+  const holdSeconds = 60 * (booking?.holdType === 'PAY_AT_HALL' ? Config.booking.payAtHallMinutes : Config.booking.checkoutHoldMinutes);
   const secondsLeft = useCountdown(deadline);
   const { markExpired } = checkout;
   useEffect(() => {
@@ -70,11 +73,15 @@ export default function CheckoutScreen() {
           baseAmount: group ? group.baseAmount : booking.baseAmount,
           discountAmount: group ? group.discountAmount : booking.discountAmount,
           offerTitle: booking.offerTitle,
+          replacedOfferTitle: booking.replacedOfferTitle,
+          couponCode: group ? group.couponCode : booking.couponCode,
+          couponDiscount: group ? group.couponDiscount : booking.couponDiscount,
           platformCharges: group ? group.platformCharges : booking.platformCharges,
           taxes: group ? group.taxes : booking.taxes,
           totalPrice: bookingService.payableAmount(booking),
         }
       : null);
+  const studyHallId = booking?.studyCentreId ?? store.studyCentreId;
   const hallName = booking?.studyCentreName ?? store.studyCentreName ?? 'Study center';
   const seatNumbers = booking?.seatNumbers.length
     ? booking.seatNumbers
@@ -132,7 +139,7 @@ export default function CheckoutScreen() {
           </View>
           <Text style={styles.expiredTitle}>Seat hold expired</Text>
           <Text style={styles.expiredText}>
-            Seats are held for 10 minutes while you pay. This hold has ended and {seatCount === 1 ? 'the seat has' : 'the seats have'} been
+            Seats are held for a limited time while you pay. This hold has ended and {seatCount === 1 ? 'the seat has' : 'the seats have'} been
             released for others.
             {'\n'}No money was taken for this booking.
           </Text>
@@ -150,7 +157,7 @@ export default function CheckoutScreen() {
     );
   }
 
-  const busy = phase === 'working' || phase === 'verifying' || phase === 'paying';
+  const busy = checkout.couponBusy || phase === 'working' || phase === 'verifying' || phase === 'paying';
   const allowed: PaymentMethod[] =
     mode === 'PAY_AT_HALL_ONLY' ? ['PAY_AT_HALL'] : mode === 'ONLINE_ONLY' ? ['ONLINE'] : ['ONLINE', 'PAY_AT_HALL'];
   const retrying = !!payment && ['FAILED', 'CANCELLED', 'EXPIRED'].includes(payment.status);
@@ -183,7 +190,7 @@ export default function CheckoutScreen() {
                 style={[
                   styles.holdBar,
                   urgent && styles.holdBarUrgent,
-                  { width: `${Math.max(0, Math.min(100, (secondsLeft! / HOLD_SECONDS) * 100))}%` },
+                  { width: `${Math.max(0, Math.min(100, (secondsLeft! / holdSeconds) * 100))}%` },
                 ]}
               />
             </View>
@@ -214,6 +221,23 @@ export default function CheckoutScreen() {
             {user?.fullName ? <DetailRow label="Booked for" value={user.fullName} /> : null}
           </View>
         </View>
+
+        {studyHallId ? (
+          <CouponSection
+            studyHallId={studyHallId}
+            plan={pricing.plan}
+            baseAmount={pricing.baseAmount}
+            applied={
+              pricing.couponCode
+                ? { code: pricing.couponCode, discount: pricing.couponDiscount, replacedOffer: pricing.replacedOfferTitle }
+                : null
+            }
+            busy={checkout.couponBusy}
+            disabled={busy}
+            error={checkout.couponError}
+            onChange={checkout.changeCoupon}
+          />
+        ) : null}
 
         <PriceBreakupCard seatNumbers={seatNumbers} quote={pricing} />
         <Text style={styles.fineprint}>Calculated by SPACZ at the current rates. You pay exactly this amount.</Text>
@@ -263,7 +287,7 @@ export default function CheckoutScreen() {
           <Ionicons name="shield-checkmark-outline" size={16} color={Colors.textSecondary} />
           <Text style={styles.refundText}>
             {method === 'PAY_AT_HALL'
-              ? 'Pay the amount at the study center counter. Your seat is confirmed once the hall records your payment.'
+              ? `Your seat is held for ${Config.booking.payAtHallMinutes} minutes. Pay at the study center counter in that time; it is confirmed once the hall records your payment.`
               : 'Online payments are processed by Razorpay. Your seat is confirmed once SPACZ verifies the payment.'}
           </Text>
         </View>
@@ -335,7 +359,7 @@ const METHOD_INFO: Record<PaymentMethod, { title: string; body: string; icon: ke
   },
   PAY_AT_HALL: {
     title: 'Pay at the hall',
-    body: 'Reserve now and pay at the study center counter. Your seat is confirmed once the hall records your payment.',
+    body: `Pay at the study center counter within ${Config.booking.payAtHallMinutes} minutes, or the seat is released. Best when you are already there.`,
     icon: 'storefront-outline',
   },
 };

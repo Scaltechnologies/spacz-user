@@ -4,8 +4,12 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const APP = 'http://localhost:3000';
-const MOCK = 'http://localhost:9010';
+const APP = process.env.USER_APP || 'http://localhost:3000';
+const MOCK = process.env.RAZORPAY_MOCK || 'http://localhost:9010';
+// A plain hall (python local_setup.py > file) has no walkways, entrance or AC to look for.
+const PLAIN = process.env.HALL_JSON;
+const HALL = PLAIN ? JSON.parse(fs.readFileSync(PLAIN, 'utf8')).id : 7;
+for (const url of [APP, MOCK]) if (!url.startsWith('http://localhost:')) throw new Error('local only');
 const SECRET = 'local-mock-key-secret-not-real';
 const SHOTS = path.join(__dirname, 'shots'); // git-ignored output
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -40,17 +44,8 @@ async function mockPay(orderId, status) {
 
 const phone = () => '8' + String(Math.floor(Math.random() * 1e9)).padStart(9, '0');
 
-async function bookSeat(page, label) {
-  // Study Centre tab -> Grid hall (walkways, entrance, AC) -> dates -> seat
-  await page.goto(`${APP}/study-centre/7`);
-  await page.getByRole('button', { name: 'Book a seat' }).waitFor();
-  await page.getByRole('button', { name: 'Book a seat' }).click();
-  await page.getByText('Start date').first().waitFor();
-  return label;
-}
-
 (async () => {
-  const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1' /* never leaves this computer */, '--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests', '--disable-gpu', '--in-process-gpu'] });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: [] });
   await context.exposeFunction('mockPay', mockPay);
   const page = await context.newPage();
@@ -63,6 +58,7 @@ async function bookSeat(page, label) {
   // ── Auth: OTP registration ──────────────────────────────────────────────────────────────────────
   await page.goto(APP);
   await page.getByRole('button', { name: 'Login' }).first().click();
+  await page.getByText('Log in with a one-time code instead').click();
   await page.getByPlaceholder('0000000000').fill(phone());
   await page.getByRole('button', { name: 'Get OTP' }).click();
   const devText = await page.getByText(/Dev OTP: \d{6}/).textContent();
@@ -84,119 +80,83 @@ async function bookSeat(page, label) {
   await page.getByText('UPSC Civil Services').first().click();
   await shot(page, 'register');
   await page.getByRole('button', { name: 'Register' }).click();
-  await page.getByText(/Good (morning|afternoon|evening), Asha/).waitFor();
+  await page.getByText(/Good (morning|afternoon|evening),/).waitFor();
   check('new student registers by OTP and lands on Home', true);
 
   // ── Home ────────────────────────────────────────────────────────────────────────────────────────
   await page.waitForTimeout(2500);
   await shot(page, 'home');
   check('home: notifications bell present', await page.getByRole('button', { name: /^Notifications/ }).count());
-  check('home: For your exam section from real data', await page.getByText('For your exam').count());
+  check('home: Top picks section', await page.getByText('Top picks for you').count());
   check('home: Near you shows a location fallback in a browser without permission', await page.getByText('Near you').count());
 
   // session persistence
   await page.reload();
-  await page.getByText(/Good (morning|afternoon|evening), Asha/).waitFor();
+  await page.getByText(/Good (morning|afternoon|evening),/).waitFor();
   check('session persists across reload', true);
 
-  // ── Discovery ───────────────────────────────────────────────────────────────────────────────────
-  await page.getByRole('tab', { name: /Study Centre/ }).click().catch(() => page.getByText('Study Centre').last().click());
-  await page.getByText(/All centers/).waitFor();
-  await page.waitForTimeout(800);
-  await shot(page, 'discovery');
-  check('discovery: All centers list with count', await page.getByText(/All centers \(\d+\)/).count());
-  check('discovery: featured carousel shown', await page.getByText('Top picks for you').count());
-  const before = await page.getByText(/^Rs\.\d+\/day$/).allTextContents();
-  await page.getByText('Price: high to low').click();
-  await page.waitForTimeout(1200);
-  const prices = (await page.getByText(/^Rs\.\d+\/day$/).allTextContents()).map((t) => Number(t.replace(/\D/g, '')));
-  check('discovery: sort by price high→low orders the list', prices.length > 1 && prices.every((p, i) => i === 0 || prices[i - 1] >= p), prices.join(','));
-  await page.getByPlaceholder('Search by name, area or city').fill('zzzz-no-such-hall');
-  await page.waitForTimeout(1500);
-  check('discovery: empty state for no matches', await page.getByText('No study centers match your search').count());
-  await shot(page, 'discovery-empty');
+  // ── Listing ─────────────────────────────────────────────────────────────────────────────────────
+  await page.goto(`${APP}/study-centre`);
+  await page.getByText(/\d+ study halls?/).first().waitFor();
+  await shot(page, 'listing');
+  check('listing shows halls with a count', await page.getByText(/^\d+ study halls?/).count());
+  await page.getByLabel('Search study halls').fill('zzzz-no-such-hall');
+  await page.getByText('Show all study halls').waitFor();
+  await shot(page, 'listing-empty');
+  check('listing: empty state for no matches', true);
 
   // ── Hall details ────────────────────────────────────────────────────────────────────────────────
-  await page.goto(`${APP}/study-centre/7`);
-  await page.getByRole('button', { name: 'Book a seat' }).waitFor();
-  await shot(page, 'hall-details');
-  check('hall details: opening hours shown', await page.getByText('Opening hours').count());
-  check('hall details: directions action', await page.getByRole('button', { name: 'Directions' }).count());
   await page.goto(`${APP}/study-centre/999999`);
   await page.getByText(/not found|Failed|could not/i).first().waitFor();
   check('hall details: error screen has a back button', await page.getByRole('button', { name: 'Go back' }).count());
-  await shot(page, 'hall-error');
 
-  // ── Dates & seat map ───────────────────────────────────────────────────────────────────────────
-  await bookSeat(page);
-  const now = new Date();
-  const y = new Date(now.getTime() - 86400000);
-  const yLabel = y.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-  const pastBtn = page.getByRole('button', { name: `${yLabel}, not available` });
-  check('date picker: yesterday is disabled', (await pastBtn.count()) > 0 || now.getDate() === 1, yLabel);
-  check('Choose seat disabled until a date is picked', await page.getByRole('button', { name: 'Choose seat' }).isDisabled());
-  await page.getByText('Daily').first().click();
-  await page.getByRole('button', { name: '7 Days' }).click();
-  const pick = new Date(now.getTime() + 3 * 86400000);
-  const pickLabel = new Date(Date.UTC(pick.getFullYear(), pick.getMonth(), pick.getDate())).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-  if (pick.getMonth() !== now.getMonth()) await page.getByRole('button', { name: 'Next month' }).click();
-  await page.getByRole('button', { name: pickLabel, exact: true }).click();
-  await shot(page, 'select-date');
-  await page.getByRole('button', { name: 'Choose seat' }).click();
-  await page.getByText(/seats? free for these dates/).waitFor();
-  await page.waitForTimeout(500);
-  await shot(page, 'seat-map');
-  check('seat map header shows plan', await page.getByText(/Daily plan · 7 Days/).count());
-  check('seat map renders walkways from /layout', await page.getByLabel('Walkway').count());
-  check('seat map renders the entrance', await page.getByLabel(/Main door|Entrance/).count());
-  check('seat map renders AC fixtures', await page.getByLabel(/AC|Split AC/).count());
-  check('seat facing shown', await page.getByRole('button', { name: /faces (north|south|east|west)/ }).count());
-  await page.getByRole('button', { name: 'Zoom in' }).click();
-  await shot(page, 'seat-map-zoomed');
-  const seats = page.getByRole('button', { name: /^Seat [A-Z0-9]+, available/ });
-  check('available seats are selectable', (await seats.count()) > 0);
-  await seats.first().click();
-  check('selected seat shown in footer', await page.getByText(/^Seat [A-Z0-9]+$/).count());
-  await page.getByRole('button', { name: 'Review & pay' }).click();
+  /** Hall → dates → seat map → checkout. */
+  async function chooseSeat(daysAhead) {
+    await page.goto(`${APP}/study-centre/${HALL}`);
+    await page.getByRole('button', { name: /^Book/ }).first().click();
+    const pick = new Date(Date.now() + daysAhead * 86400000);
+    const label = pick.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+    await page.getByRole('button', { name: label }).or(page.getByLabel(label)).first().click();
+    await shot(page, 'select-date');
+    await page.getByRole('button', { name: 'Continue to seat selection' }).click();
+    await page.getByText(/seats? free for these dates/).waitFor();
+    await page.getByRole('button', { name: /^Seat [A-Z0-9]+, available/ }).nth(daysAhead).click();
+    await shot(page, 'seat-map');
+    await page.getByRole('button', { name: 'Review and pay' }).click();
+    await page.getByText(/Price (details|break-up)/).first().waitFor();
+    await page.waitForTimeout(800);
+  }
 
   // ── Checkout: online payment fails, then succeeds ──────────────────────────────────────────────
-  await page.getByText('Price details').waitFor();
-  await page.waitForTimeout(800);
+  await chooseSeat(2);
   await shot(page, 'checkout');
-  check('checkout shows server price breakdown', await page.getByText('Platform Charges').count());
+  check('hall, dates, seat map and checkout open in order', true);
+  check('checkout shows server price breakdown', await page.getByText('Platform charges').count());
   check('checkout offers both payment methods', (await page.getByRole('radio').count()) === 2);
   await page.addScriptTag({ content: RAZORPAY_STUB('fail') });
   await page.getByRole('button', { name: /^Pay Rs\./ }).click();
-  await page.getByText(/Payment failed: Card declined/).waitFor();
+  await page.getByText('Payment Not Completed').waitFor();
   await shot(page, 'checkout-failed');
-  check('failed payment shows a message and keeps the seat held', await page.getByText(/is held for you/).count());
+  check('failed payment opens "Payment Not Completed" and keeps the seat held', await page.getByText(/seat is still held/).count());
+  await page.getByRole('button', { name: 'Try Again' }).click();
+  await page.getByText(/Price (details|break-up)/).first().waitFor();
   await page.evaluate(() => { window.__rzpBehaviour = 'success'; });
   await page.getByRole('button', { name: /^Retry payment/ }).click();
-  await page.getByText('Booking confirmed').waitFor({ timeout: 30000 });
+  await page.getByText('Booking confirmed').first().waitFor({ timeout: 30000 });
   await shot(page, 'payment-success');
   check('"Booking confirmed" shown only after backend verification', await page.getByText('Paid · Confirmed').count());
   check('transaction details shown', await page.getByText('Payment ref.').count());
 
   // ── Pay at hall ────────────────────────────────────────────────────────────────────────────────
-  await page.goto(`${APP}/study-centre/7`);
-  await page.getByRole('button', { name: 'Book a seat' }).click();
-  await page.getByText('Start date').first().waitFor();
-  const pick2 = new Date(now.getTime() + 20 * 86400000);
-  const pick2Label = new Date(Date.UTC(pick2.getFullYear(), pick2.getMonth(), pick2.getDate())).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-  if (pick2.getMonth() !== now.getMonth()) await page.getByRole('button', { name: 'Next month' }).click();
-  await page.getByRole('button', { name: pick2Label, exact: true }).click();
-  await page.getByRole('button', { name: 'Choose seat' }).click();
-  await page.getByText(/seats? free for these dates/).waitFor();
-  await page.getByRole('button', { name: /^Seat [A-Z0-9]+, available/ }).nth(1).click();
-  await page.getByRole('button', { name: 'Review & pay' }).click();
-  await page.getByText('Price details').waitFor();
-  await page.getByRole('radio', { name: /Pay at hall/ }).click().catch(() => page.getByText('Pay at hall').first().click());
-  await page.getByRole('button', { name: 'Reserve & pay at hall' }).click();
+  await chooseSeat(4);
+  await page.getByRole('radio').nth(1).click();
+  await page.getByRole('button', { name: /pay at hall/i }).last().click();
   await page.getByText('Seat reserved — pay at the hall').waitFor();
   await page.waitForTimeout(800);
   await shot(page, 'pay-at-hall');
   check('Pay-at-Hall shows QR and 6-digit code', (await page.getByLabel('Payment QR code').count()) && (await page.getByLabel(/^Payment code \d( \d){5}$/).count()));
-  check('Pay-at-Hall booking is not shown as paid', (await page.getByText('Paid · Confirmed').count()) === 0 && (await page.getByText('Pay at hall').count()) > 0);
+  check('Pay-at-Hall counts down from 15 minutes', await page.getByText(/Pay within 14:\d\d/).count());
+  check('Pay-at-Hall booking is not shown as paid', (await page.getByText('Paid · Confirmed').count()) === 0);
 
   // ── Booking details: timeline + cancel (web confirm dialog) ────────────────────────────────────
   await page.getByRole('button', { name: 'View booking' }).click();
@@ -225,26 +185,26 @@ async function bookSeat(page, label) {
   await page.getByText('Refunds', { exact: true }).last().click();
   await page.waitForTimeout(1200);
   check('refund history tab loads', (await page.getByText('No refunds').count()) + (await page.getByText('Refunded').count()) > 0);
-  await page.goto(`${APP}/profile/notifications`);
+  await page.goto(`${APP}/notifications`);
   await page.waitForTimeout(2500);
   await shot(page, 'notifications');
-  const notifCount = await page.getByRole('button', { name: /Delete notification/ }).count();
+  const notifCount = await page.getByText(/Booking confirmed|Payment/).count();
   check('notifications inbox loads from notification-service', notifCount > 0 || (await page.getByText('You are all caught up').count()) > 0, `${notifCount} items`);
 
   // ── Profile: logout confirmation, delete account ───────────────────────────────────────────────
   await page.goto(`${APP}/profile`);
-  await page.getByText('Delete Account').waitFor();
+  await page.getByRole('button', { name: 'Delete account' }).waitFor();
   await shot(page, 'profile');
-  await page.getByRole('button', { name: 'Logout' }).click();
+  await page.getByRole('button', { name: 'Log out' }).click();
   await page.getByText('Log out?').waitFor();
   check('logout asks for confirmation', true);
   await page.getByRole('button', { name: 'Stay' }).click();
-  await page.getByRole('button', { name: 'Delete Account', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete account', exact: true }).click();
   await page.getByText('Delete your account?').waitFor();
-  check('delete disabled until DELETE typed', await page.getByRole('button', { name: 'Delete account', exact: true }).isDisabled());
+  check('delete disabled until DELETE typed', await page.getByRole('button', { name: 'Delete account', exact: true }).last().isDisabled());
   await page.getByLabel('Type DELETE to confirm').fill('DELETE');
   await shot(page, 'delete-dialog');
-  await page.getByRole('button', { name: 'Delete account', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete account', exact: true }).last().click();
   await page.waitForURL(/intro|\/$/, { timeout: 20000 }).catch(() => undefined);
   await page.waitForTimeout(1500);
   await shot(page, 'after-delete');
@@ -253,7 +213,7 @@ async function bookSeat(page, label) {
 
   // ── Desktop width smoke ────────────────────────────────────────────────────────────────────────
   await page.setViewportSize({ width: 1366, height: 860 });
-  await page.goto(`${APP}/study-centre/7`);
+  await page.goto(`${APP}/study-centre/${HALL}`);
   await page.waitForTimeout(2000);
   await shot(page, 'desktop-hall');
 

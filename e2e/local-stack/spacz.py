@@ -1,8 +1,8 @@
 """Tiny client for the LOCAL SPACZ gateway (never production). Standard library only."""
-import json, random, time, urllib.request, urllib.error, uuid
+import json, os, random, time, urllib.request, urllib.error, uuid
 
-BASE = "http://localhost:8080"
-assert "localhost" in BASE
+BASE = os.environ.get("SPACZ_BASE", "http://localhost:8080")
+assert BASE.startswith("http://localhost:")
 
 class ApiError(Exception):
     def __init__(self, status, body):

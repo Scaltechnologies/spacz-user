@@ -28,12 +28,6 @@ export default function IntroScreen() {
             Find and reserve your spot at the best study centres near you.
           </Text>
         </View>
-
-        <View style={styles.dotsRow}>
-          {[0, 1, 2, 3].map((index) => (
-            <View key={index} style={[styles.dot, index === 0 && styles.dotActive]} />
-          ))}
-        </View>
       </View>
 
       <Button
@@ -85,19 +79,6 @@ const styles = createStyles(() => ({
     ...Typography.body,
     color: Colors.textSecondary,
     textAlign: 'center',
-  },
-  dotsRow: {
-    flexDirection: 'row',
-    gap: Spacing.xxs,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: Radius.full,
-    backgroundColor: Colors.border,
-  },
-  dotActive: {
-    backgroundColor: Colors.primary,
   },
   button: {
     marginBottom: Spacing.xl,

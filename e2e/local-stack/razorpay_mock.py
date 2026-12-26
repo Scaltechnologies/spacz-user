@@ -6,7 +6,9 @@ Implements only what studyhall-service's RazorpayGateway calls:
   GET  /v1/payments/{id}/refunds       refunds of a payment
   POST /v1/payments/{id}/refund        refund a payment
 Test control (not Razorpay):
-  POST /mock/pay {"order_id", "status": "captured"|"failed"}  -> simulate the customer paying
+  POST /mock/pay {"order_id", "status": "captured"|"failed"|"created"}  -> simulate the customer paying
+  POST /mock/refund-mode {"mode": "processed"|"pending"|"failed"|"refuse"}  -> what the next refunds do
+  POST /mock/refund {"refund_id", "status"}  -> settle a pending refund
   GET  /mock/state
 Credentials are throwaway test values shared with the local studyhall container only.
 """
@@ -15,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 KEY_ID = "rzp_test_localmock"
 KEY_SECRET = "local-mock-key-secret-not-real"
-STATE = {"orders": {}, "payments": {}, "refunds": {}}
+STATE = {"orders": {}, "payments": {}, "refunds": {}, "refund_mode": "processed"}
 LOCK = threading.Lock()
 
 
@@ -77,12 +79,19 @@ class Handler(BaseHTTPRequestHandler):
                 STATE["payments"][pid] = {
                     "id": pid, "entity": "payment", "order_id": order["id"], "amount": body.get("amount", order["amount"]),
                     "currency": order["currency"], "status": status, "method": "upi", "created_at": int(time.time()),
-                    "error_code": None if status == "captured" else "BAD_REQUEST_ERROR",
-                    "error_description": None if status == "captured" else "Payment declined by the bank (mock)",
+                    "error_code": None if status != "failed" else "BAD_REQUEST_ERROR",
+                    "error_description": None if status != "failed" else "Payment declined by the bank (mock)",
                 }
                 if status == "captured":
                     order["status"] = "paid"
                 return self._send(200, {"payment_id": pid})
+        if self.path == "/mock/refund-mode":
+            STATE["refund_mode"] = body["mode"]
+            return self._send(200, {"mode": body["mode"]})
+        if self.path == "/mock/refund":
+            with LOCK:
+                STATE["refunds"][body["refund_id"]]["status"] = body["status"]
+                return self._send(200, STATE["refunds"][body["refund_id"]])
         if not self._authorized():
             return self._send(401, {"error": {"code": "BAD_REQUEST_ERROR", "description": "Authentication failed"}})
         with LOCK:
@@ -95,9 +104,15 @@ class Handler(BaseHTTPRequestHandler):
                 pay = STATE["payments"].get(p[3])
                 if not pay:
                     return self._send(400, {"error": {"description": "payment not found"}})
+                left = pay["amount"] - sum(r["amount"] for r in STATE["refunds"].values()
+                                           if r["payment_id"] == p[3] and r["status"] != "failed")
+                amount = body.get("amount", pay["amount"])
+                if STATE["refund_mode"] == "refuse" or amount > left:
+                    return self._send(400, {"error": {"code": "BAD_REQUEST_ERROR", "description": "Your account does not have enough balance to carry out the refund operation."
+                                                      if amount <= left else "The total refund amount is greater than the refund payment amount"}})
                 rid = "rfnd_" + secrets.token_hex(7)
-                STATE["refunds"][rid] = {"id": rid, "entity": "refund", "payment_id": p[3], "amount": body.get("amount", pay["amount"]),
-                                         "status": "processed", "created_at": int(time.time())}
+                STATE["refunds"][rid] = {"id": rid, "entity": "refund", "payment_id": p[3], "amount": amount, "receipt": body.get("receipt"),
+                                         "notes": body.get("notes") or {}, "status": STATE["refund_mode"], "created_at": int(time.time())}
                 return self._send(200, STATE["refunds"][rid])
         return self._send(404, {"error": {"description": "not found"}})
 

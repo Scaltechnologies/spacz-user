@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 
@@ -11,24 +11,26 @@ import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { ListSkeleton } from '@/components/ui/Skeleton';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { Colors } from '@/constants/colors';
-import { Config } from '@/constants/config';
 import { Radius, Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { errorMessage } from '@/services/api';
 import * as paymentService from '@/services/payment.service';
+import * as refundService from '@/services/refund.service';
 import { AsyncStatus } from '@/types/common';
-import { Payment, Transaction } from '@/types/payment';
+import { Payment } from '@/types/payment';
+import { Refund } from '@/types/refund';
 import { formatDateTime } from '@/utils/date';
 import { formatCurrency } from '@/utils/formatting';
 import { paymentMethodLabel } from '@/utils/paymentState';
 import { createStyles } from '@/constants/theme';
 
 type Tab = 'Payments' | 'Refunds';
-type Row = { kind: 'payment'; item: Payment } | { kind: 'refund'; item: Transaction };
+type Row = { kind: 'payment'; item: Payment } | { kind: 'refund'; item: Refund };
 
-/** Every payment attempt (any status) and every refund, newest first, straight from the payments API. */
+/** Every payment attempt (any status) and every refund, newest first, straight from the server. */
 export default function PaymentHistoryScreen() {
-  const [tab, setTab] = useState<Tab>('Payments');
+  const params = useLocalSearchParams<{ tab?: Tab }>();
+  const [tab, setTab] = useState<Tab>(params.tab === 'Refunds' ? 'Refunds' : 'Payments');
   const [rows, setRows] = useState<Row[]>([]);
   const [status, setStatus] = useState<AsyncStatus>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -43,22 +45,14 @@ export default function PaymentHistoryScreen() {
         const body = await paymentService.getPaymentHistory(pageNumber);
         return { rows: body.content.map<Row>((item) => ({ kind: 'payment', item })), last: body.last };
       }
-      const body = await paymentService.getTransactions({ page: pageNumber, type: 'REFUND' });
+      const body = await refundService.getMyRefunds(pageNumber);
       return { rows: body.content.map<Row>((item) => ({ kind: 'refund', item })), last: body.last };
     },
     []
   );
 
-  // Refunds are temporarily disabled: the Refunds tab shows "Coming soon" and makes no refund request.
-  const refundsUnavailable = tab === 'Refunds' && !Config.features.refunds;
-
   const load = useCallback(
     async (which: Tab) => {
-      if (which === 'Refunds' && !Config.features.refunds) {
-        setRows([]);
-        setStatus('success');
-        return;
-      }
       setStatus('loading');
       setError(null);
       try {
@@ -99,12 +93,9 @@ export default function PaymentHistoryScreen() {
   return (
     <ScreenContainer title="Payments & refunds" showBackButton>
       <SegmentedTabs<Tab> options={['Payments', 'Refunds']} selected={tab} onSelect={setTab} />
-      {refundsUnavailable ? (
-        <EmptyState icon="time-outline" title="Refunds: coming soon" message={Config.refundsUnavailableMessage} />
-      ) : null}
-      {!refundsUnavailable && (status === 'loading' || status === 'idle') ? <ListSkeleton count={4} /> : null}
-      {!refundsUnavailable && status === 'error' ? <ErrorMessage message={error ?? 'Something went wrong'} onRetry={() => load(tab)} /> : null}
-      {!refundsUnavailable && status === 'success' ? (
+      {status === 'loading' || status === 'idle' ? <ListSkeleton count={4} /> : null}
+      {status === 'error' ? <ErrorMessage message={error ?? 'Something went wrong'} onRetry={() => load(tab)} /> : null}
+      {status === 'success' ? (
         <FlatList
           data={rows}
           keyExtractor={(row) => `${row.kind}-${row.kind === 'payment' ? row.item.paymentId : row.item.id}`}
@@ -128,7 +119,7 @@ export default function PaymentHistoryScreen() {
               message={
                 tab === 'Payments'
                   ? 'Payments for your bookings will be listed here.'
-                  : 'If a payment is ever refunded, it will be listed here with its reference.'
+                  : 'To ask for a refund, open a cancelled booking that you paid online.'
               }
             />
           }
@@ -172,28 +163,26 @@ function PaymentRow({ payment }: { payment: Payment }) {
   );
 }
 
-function RefundRow({ refund }: { refund: Transaction }) {
+function RefundRow({ refund }: { refund: Refund }) {
+  const { label, tone } = refundService.refundStatusLabel(refund.status);
   return (
     <Pressable
-      onPress={() =>
-        refund.bookingId != null
-          ? router.push({ pathname: '/bookings/[id]', params: { id: String(refund.bookingId) } })
-          : undefined
-      }
+      onPress={() => router.push({ pathname: '/refunds/[id]', params: { id: String(refund.id) } })}
       accessibilityRole="button"
+      accessibilityLabel={`${label} for booking ${refund.bookingReference}`}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       <View style={styles.icon}>
         <Ionicons name="arrow-undo-outline" size={20} color={Colors.primary} />
       </View>
       <View style={styles.body}>
-        <Text style={styles.title}>Refund for {refund.bookingReference ?? 'booking'}</Text>
-        <Text style={styles.meta}>Ref {refund.transactionReference}</Text>
-        {refund.gatewayRefundId ? <Text style={styles.meta}>Bank ref {refund.gatewayRefundId}</Text> : null}
-        <Text style={styles.meta}>{formatDateTime(refund.completedAt ?? refund.occurredAt)}</Text>
+        <Text style={styles.title}>Booking {refund.bookingReference}</Text>
+        <Text style={styles.meta}>{refund.studyHallName}</Text>
+        <Text style={styles.meta}>Ref {refund.refundReference}</Text>
+        <Text style={styles.meta}>{formatDateTime(refund.completedAt ?? refund.requestedAt)}</Text>
       </View>
       <View style={styles.right}>
-        <Text style={styles.amount}>{formatCurrency(refund.amount)}</Text>
-        <Badge label={refund.status === 'PENDING' ? 'In progress' : 'Refunded'} tone={refund.status === 'PENDING' ? 'warning' : 'primary'} />
+        <Text style={styles.amount}>{refund.amount == null ? 'In review' : formatCurrency(refund.amount)}</Text>
+        <Badge label={label} tone={tone} />
       </View>
     </Pressable>
   );

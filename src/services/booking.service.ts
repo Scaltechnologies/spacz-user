@@ -7,6 +7,7 @@ import {
   BookingStatus,
   CreateBookingRequest,
   CreateGroupBookingRequest,
+  HoldType,
 } from '@/types/booking';
 import { PageResponse } from '@/types/common';
 import { addDays, addMonths, daysBetweenInclusive } from '@/utils/date';
@@ -31,6 +32,12 @@ interface BookingResponse {
   totalPrice: number;
   status: BookingStatus;
   holdExpiresAt: string | null;
+  /** Coupons and hold types: absent on servers without coupon support. */
+  holdType?: HoldType | null;
+  releaseCheckPending?: boolean;
+  couponCode?: string | null;
+  couponDiscount?: number | null;
+  replacedOfferTitle?: string | null;
   confirmedAt: string | null;
   cancelledAt: string | null;
   cancellationReason: string | null;
@@ -45,6 +52,8 @@ interface BookingResponse {
     platformCharges: number;
     taxes: number;
     totalPrice: number;
+    couponCode?: string | null;
+    couponDiscount?: number | null;
   } | null;
 }
 
@@ -59,9 +68,14 @@ interface GroupQuoteResponse {
   platformCharges: number;
   taxes: number;
   totalPrice: number;
+  couponCode?: string | null;
+  couponDiscount?: number | null;
 }
 
-interface QuoteResponse extends Omit<BookingQuote, 'seatNumber' | 'seats'> {
+interface QuoteResponse extends Omit<BookingQuote, 'seatNumber' | 'seats' | 'couponCode' | 'couponDiscount' | 'replacedOfferTitle'> {
+  couponCode?: string | null;
+  couponDiscount?: number | null;
+  replacedOfferTitle?: string | null;
   seatId: number;
   seatNumber: string;
 }
@@ -87,11 +101,16 @@ function toBooking(booking: BookingResponse): Booking {
     baseAmount: money(booking.baseAmount ?? booking.totalPrice),
     discountAmount: money(booking.discountAmount),
     offerTitle: booking.offerTitle,
+    replacedOfferTitle: booking.replacedOfferTitle ?? null,
+    couponCode: booking.couponCode ?? null,
+    couponDiscount: money(booking.couponDiscount),
     platformCharges: money(booking.platformCharges),
     taxes: money(booking.taxes),
     amount: money(booking.totalPrice),
     status: booking.status,
     holdExpiresAt: booking.holdExpiresAt,
+    holdType: booking.holdType ?? null,
+    releaseCheckPending: booking.releaseCheckPending ?? false,
     confirmedAt: booking.confirmedAt ?? null,
     cancelledAt: booking.cancelledAt ?? null,
     cancellationReason: booking.cancellationReason ?? null,
@@ -111,6 +130,8 @@ function toBooking(booking: BookingResponse): Booking {
           })),
           baseAmount: money(booking.group.baseAmount),
           discountAmount: money(booking.group.discountAmount),
+          couponCode: booking.group.couponCode ?? null,
+          couponDiscount: money(booking.group.couponDiscount),
           platformCharges: money(booking.group.platformCharges),
           taxes: money(booking.group.taxes),
           totalPrice: money(booking.group.totalPrice),
@@ -143,7 +164,10 @@ export async function getQuote(input: CreateBookingRequest): Promise<BookingQuot
     unitPrice: money(quote.unitPrice),
     baseAmount: money(quote.baseAmount),
     discountAmount: money(quote.discountAmount),
+    couponCode: quote.couponCode ?? null,
+    couponDiscount: money(quote.couponDiscount),
     offerTitle: quote.offerTitle,
+    replacedOfferTitle: quote.replacedOfferTitle ?? null,
     platformCharges: money(quote.platformCharges),
     taxes: money(quote.taxes),
     totalPrice: money(quote.totalPrice),
@@ -172,7 +196,10 @@ export async function getGroupQuote(input: CreateGroupBookingRequest): Promise<B
     unitPrice: money(quote.seats[0]?.unitPrice),
     baseAmount: money(quote.baseAmount),
     discountAmount: money(quote.discountAmount),
+    couponCode: quote.couponCode ?? null,
+    couponDiscount: money(quote.couponDiscount),
     offerTitle: offers.length ? offers.join(', ') : null,
+    replacedOfferTitle: quote.seats.find((seat) => seat.replacedOfferTitle)?.replacedOfferTitle ?? null,
     platformCharges: money(quote.platformCharges),
     taxes: money(quote.taxes),
     totalPrice: money(quote.totalPrice),
@@ -206,6 +233,16 @@ export async function getBookingById(id: string, options: { withImage?: boolean 
   if (!options.withImage) return booking;
   const [withImage] = await withHallImages([booking]);
   return withImage;
+}
+
+/** PUT /api/bookings/{id}/coupon — applies a coupon to a held, unpaid booking (its whole group). Returns the new price. */
+export async function applyCoupon(id: string, code: string): Promise<Booking> {
+  return toBooking(await request<BookingResponse>(`/api/bookings/${id}/coupon`, { method: 'PUT', body: { code } }));
+}
+
+/** DELETE /api/bookings/{id}/coupon — back to the price without the coupon. */
+export async function removeCoupon(id: string): Promise<Booking> {
+  return toBooking(await request<BookingResponse>(`/api/bookings/${id}/coupon`, { method: 'DELETE' }));
 }
 
 /** POST /api/bookings/{id}/cancel — releases the seat (PENDING, or CONFIRMED before its start date). */
@@ -289,9 +326,14 @@ export function canCancel(booking: Booking, today: string): boolean {
   return booking.status === 'PENDING' || (booking.status === 'CONFIRMED' && booking.validFrom > today);
 }
 
+/** When the seat is released, or null: not on hold, or being paid online (then only the payment's outcome counts). */
+export function holdDeadline(booking: Pick<Booking, 'status' | 'holdExpiresAt' | 'holdType'>): string | null {
+  return booking.status === 'PENDING' && booking.holdType !== 'ONLINE_PAYMENT' ? booking.holdExpiresAt : null;
+}
+
 /** A PENDING booking whose hold has not run out yet can still be paid. */
 export function isAwaitingPayment(booking: Booking, now = Date.now()): boolean {
-  return (
-    booking.status === 'PENDING' && (!booking.holdExpiresAt || new Date(booking.holdExpiresAt).getTime() > now)
-  );
+  if (booking.status !== 'PENDING') return false;
+  const deadline = holdDeadline(booking);
+  return !deadline || new Date(deadline).getTime() > now;
 }

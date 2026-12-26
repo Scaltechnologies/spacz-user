@@ -81,6 +81,7 @@ export default function RootLayout() {
         <Stack.Screen name="study-centre" />
         <Stack.Screen name="bookings" />
         <Stack.Screen name="transfers" />
+        <Stack.Screen name="refunds" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="profile" />
         <Stack.Screen name="offers" />

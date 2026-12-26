@@ -8,7 +8,7 @@ export function PaymentStatusBadge({
   booking,
   payment,
 }: {
-  booking: Pick<Booking, 'status' | 'holdExpiresAt'>;
+  booking: Pick<Booking, 'status' | 'holdExpiresAt' | 'holdType' | 'releaseCheckPending'>;
   payment?: Pick<Payment, 'status' | 'paymentMethod'> | null;
 }) {
   const { label, tone } = bookingPaymentLabel(booking, payment);

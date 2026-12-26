@@ -6,7 +6,7 @@ import { Spacing } from '@/constants/spacing';
 import { createStyles } from '@/constants/theme';
 import { Typography } from '@/constants/typography';
 import { formatCountdown, useCountdown } from '@/hooks/useCountdown';
-import { isAwaitingPayment } from '@/services/booking.service';
+import { holdDeadline, isAwaitingPayment } from '@/services/booking.service';
 import { Booking } from '@/types/booking';
 import { formatDayAndDate, todayIso } from '@/utils/date';
 import { formatCurrency } from '@/utils/formatting';
@@ -36,7 +36,7 @@ export function ActiveBookingCard({ booking, groupSeats, groupAmount, onPress, m
   onMorePress?: () => void;
 }) {
   const awaiting = isAwaitingPayment(booking);
-  const secondsLeft = useCountdown(awaiting ? booking.holdExpiresAt : null);
+  const secondsLeft = useCountdown(awaiting ? holdDeadline(booking) : null);
   const today = todayIso();
   const ongoing = booking.status === 'CONFIRMED' && booking.validFrom <= today;
   const monthly = booking.plan === 'MONTHLY';

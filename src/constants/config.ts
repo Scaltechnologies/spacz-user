@@ -25,17 +25,13 @@ export const Config = {
   features: {
     documents: false,
     feedback: false,
-    /**
-     * Refunds are TEMPORARILY DISABLED until the refund backend integration is ready: refund options show a
-     * "Coming soon" message and no refund request is made. The refund UI and API calls are kept for later.
-     */
-    refunds: false,
   },
-  refundsUnavailableMessage:
-    'Refunds are temporarily unavailable in the app. This feature is coming soon. For help with a payment, contact support.',
   booking: {
     /** studyhall-service spacz.booking.max-advance-days: the latest a booking may start. */
     maxAdvanceDays: 90,
+    /** studyhall-service hold times (shown as text; the countdown always follows the server's deadline). */
+    checkoutHoldMinutes: 10,
+    payAtHallMinutes: 15,
     /** How often an open payment's status is re-read while the student waits. */
     paymentPollMs: 3000,
   },

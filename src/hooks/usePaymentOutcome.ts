@@ -49,8 +49,11 @@ export function usePaymentOutcome(bookingId: string | null, paymentId: number | 
         (result.nextBooking.status === 'PENDING' &&
           (!result.nextPayment || paymentService.isOpenPayment(result.nextPayment)));
       // Waiting for the hall can take hours: check less often than for an online payment.
-      const delay = result?.nextPayment?.paymentMethod === 'PAY_AT_HALL' ? 15000 : Config.booking.paymentPollMs;
-      if (stillOpen) timer.current = setTimeout(tick, delay);
+      // Payment over but the booking still PENDING: the seat is held, then confirmed or released by the server.
+      const seatOpen = result?.nextBooking.status === 'PENDING';
+      const slow = result?.nextPayment?.paymentMethod === 'PAY_AT_HALL' || !stillOpen;
+      const delay = slow ? 15000 : Config.booking.paymentPollMs;
+      if (stillOpen || seatOpen) timer.current = setTimeout(tick, delay);
     }
     tick();
     return () => {

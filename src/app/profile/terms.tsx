@@ -31,7 +31,7 @@ const SECTIONS: LegalSection[] = [
   },
   {
     heading: 'Cancellations and refunds',
-    body: 'Cancellation and refund terms depend on the study hall. In-app refunds are not available yet; contact support for help with a payment.',
+    body: 'Until when a booking can be cancelled, and whether a refund can be requested, is shown in the app before you cancel. Cancelling a booking does not refund it by itself. If you paid online you can ask for a refund in the app after cancelling; SPACZ reviews each request and decides the amount, never more than what was paid. After a membership transfer only the person who paid can ask. If you paid at the study hall, please contact the hall about a refund.',
   },
   {
     heading: 'ID proof',

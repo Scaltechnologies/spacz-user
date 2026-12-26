@@ -1,12 +1,12 @@
 """Payment lifecycle against the LOCAL stack + local Razorpay mock. Prints PASS/FAIL per check."""
-import datetime, hashlib, hmac, json, subprocess, threading, time, urllib.request
+import datetime, hashlib, hmac, json, os, subprocess, threading, time, urllib.request
 import spacz
 from spacz import call, ApiError
 
 SECRET = "local-mock-key-secret-not-real"
 WEBHOOK_SECRET = "local-mock-webhook-secret-not-real"
-MOCK = "http://localhost:9010"
-HALL = 7
+MOCK = os.environ.get("RAZORPAY_MOCK", "http://localhost:9010")
+HALL = int(os.environ.get("SPACZ_HALL", 7))
 results = []
 
 def check(name, ok, detail=""):
@@ -149,7 +149,7 @@ check("Pay-at-Hall returns QR + 6-digit code once", p4.get("qrPayload") and p4.g
 g4 = call("GET", f"/api/payments/{p4['paymentId']}", token=tok4)
 check("code is never returned again", "verificationCode" not in g4 and "qrPayload" not in g4)
 check("Pay-at-Hall booking stays PENDING (not paid yet)", call("GET", f"/api/bookings/{b4['id']}", token=tok4)["status"] == "PENDING")
-vendor_phone = subprocess.run(["docker", "exec", "spacz-postgres-1", "psql", "-U", "postgres", "-d", "spacz_auth", "-tAc", "select phone from user_accounts where id=14"], capture_output=True, text=True).stdout.strip()
+vendor_phone = os.environ.get("SPACZ_VENDOR_PHONE") or subprocess.run(["docker", "exec", "spacz-postgres-1", "psql", "-U", "postgres", "-d", "spacz_auth", "-tAc", "select phone from user_accounts where id=14"], capture_output=True, text=True).stdout.strip()
 vtok = spacz.otp_login(vendor_phone.replace("+91", ""))["accessToken"]
 try:
     call("POST", "/api/payments/pay-at-hall/verify-code", {"paymentId": p4["paymentId"], "code": "000000"}, token=vtok); check("wrong code rejected", False)
